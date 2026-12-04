@@ -568,6 +568,11 @@ const DIFF = [
   { name: '매우 어려움', react: 0.13, err: 0.02,  lead: 0.95, spd: 1.04, cd: 0.88, heal: 0.55, dodge: 0.82, charge: [0.7, 0.95],  idle: 0,    jumpy: 0.22, note: '거의 다 맞히고 화살을 잘 피해요.' }
 ];
 const PATCH = [
+  { ver: 'v32', date: '2026-12-04', title: '관전 TV는 사람 매치만 · 바로 로비로', items: [
+    ['관전 TV', 'AI 시범 경기 관전을 없앴어요. 관전 TV에서는 방 안에서 사람끼리 하는 경기만 골라서 봐요. 로비의 TV 화면에는 지금 하는 사람 매치가 떠요', 'chg'],
+    ['다시 들어올 때', '이름을 적고 튜토리얼을 한 번 했으면, 다시 들어올 때 이름 적기 · 튜토리얼 없이 바로 로비로 가요 (이름은 이름 버튼, 튜토리얼은 훈련장 메뉴에서)', 'chg'],
+    ['가벼워짐', '로비에서 AI 시범 경기를 뒤에서 계속 돌리지 않아서 컴퓨터 · 스마트폰이 덜 힘들어요', 'chg']
+  ] },
   { ver: 'v31', date: '2026-12-04', title: '사람 매치 열림 · 함께 쓰는 로비 · 사람 경기 관전', items: [
     ['사람 매치', '출시예정이던 사람 매치가 열렸어요! 친구 칸이나 대전 게시판에서 방을 만들고 초대 링크를 보내면, 다른 집 · 다른 와이파이여도 같은 방에 모여요 (8명까지)', 'new'],
     ['함께 쓰는 로비', '같은 방 사람들이 로비에 함께 보이고 걸어 다녀요. 훈련장에 들어가도 같은 방 사람이 보이고, 쏜 화살 · 총알도 보여요', 'new'],
@@ -2995,8 +3000,6 @@ const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true });
 renderer.shadowMap.enabled = GFX[S.gfx].shadow; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
 const raycaster = new THREE.Raycaster(); raycaster.camera = camera;
-const tvRT = new THREE.WebGLRenderTarget(512, 288);
-const tvCam = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 300); tvCam.position.set(32, 36, 60); tvCam.lookAt(32, 0, 19);
 let VW = 0, VH = 0, DPR = 1, SAFE = { t: 0, r: 0, b: 0, l: 0 };
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -3664,7 +3667,7 @@ function drawHUD(c, m, dt) {
   if (m.kind === 'spectate') {
     c.font = `600 13px ${FONT_B}`; const y = VH - SAFE.b - 28, w = Math.min(VW - 32, 440);
     c.fillStyle = 'rgba(18,25,37,.82)'; rr(c, VW / 2 - w / 2, y - 14, w, 28, 14); c.fill();
-    c.fillStyle = '#e9e4d8'; c.fillText(m.net ? '사람 매치 관전 중 · Esc를 누르면 로비로 가요' : 'AI 시범 경기 관전 중 · 방 안의 사람 매치도 관전할 수 있어요', VW / 2, y);
+    c.fillStyle = '#e9e4d8'; c.fillText('사람 매치 관전 중 · Esc를 누르면 로비로 가요', VW / 2, y);
     return;
   }
   if (!p) return;
@@ -3818,7 +3821,24 @@ const bldObs = s => { // 건물이 차지하는 땅 (로비 충돌용)
   return OR('station', s.x - b.w / 2 - 0.4, Math.min(z1, z2), b.w + 0.8, Math.abs(z1 - z2), 6);
 };
 const lobbyPlayer = makeUnit({ name: S.nick, isPlayer: true, x: 24, z: 24, slot: -1, face: -Math.PI / 2 });
-let lobbyScene = null, lobbyCol = [], lockerTex = [], boardTex = null, tvScreenMat = null;
+let lobbyScene = null, lobbyCol = [], lockerTex = [], boardTex = null, tvScreenMat = null, tvTex = null, tvKey = '';
+function drawTVSign() { // v32: 관전 TV 화면 – 지금 방 안에서 하는 사람 매치
+  if (!tvTex) return;
+  let room = false, L = []; try { room = inRoom(); if (room) L = liveMatches(); } catch (e) { }
+  const key = room + '|' + L.map(e => e.mid + e.names.join()).join(';'); if (key === tvKey) return; tvKey = key;
+  const c = tvTex._ctx || tvTex.image.getContext('2d'), W = 512, H = 288;
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d2a44'); g.addColorStop(1, '#0d1320'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#f2b632'; c.font = `40px ${FONT_D}`; c.fillText('관전 TV', W / 2, 46);
+  c.font = `bold 22px ${FONT_B}`;
+  if (!room) { c.fillStyle = '#e9e4d8'; c.fillText('방에 들어가면', W / 2, 130); c.fillText('사람끼리 하는 경기를 볼 수 있어요', W / 2, 164); c.fillStyle = '#8d97a8'; c.font = `bold 17px ${FONT_B}`; c.fillText('친구 칸 → 방 만들기 · 들어가기', W / 2, 220); }
+  else if (!L.length) { c.fillStyle = '#e9e4d8'; c.fillText('지금 하는 사람 매치가 없어요', W / 2, 140); c.fillStyle = '#8d97a8'; c.font = `bold 17px ${FONT_B}`; c.fillText('로비에서 사람을 클릭하면 대결 신청', W / 2, 190); }
+  else {
+    L.slice(0, 4).forEach((e, i) => { const y = 106 + i * 44; c.fillStyle = '#c7362b'; c.fillRect(40, y - 16, 64, 32); c.fillStyle = '#fff'; c.font = `bold 16px ${FONT_B}`; c.fillText('LIVE', 72, y); c.textAlign = 'left'; c.fillStyle = '#f4efe4'; c.font = `bold 21px ${FONT_B}`; c.fillText(e.names.join(' · ').slice(0, 22), 120, y); c.textAlign = 'center'; });
+    c.fillStyle = '#8d97a8'; c.font = `bold 16px ${FONT_B}`; c.fillText('앞에서 열면 골라서 관전해요', W / 2, H - 22);
+  }
+  tvTex.needsUpdate = true;
+}
 const LFX = { t: 0, clouds: [], flies: [], ducks: [], flags: [], flames: [], smoke: [], mill: null, trophy: null, star: null };
 const LVIL = { fire: { x: 24, z: -20 }, huts: [[11, -13, '#d9b48a', '#a8483c'], [37, -13, '#e6d7bd', '#3f6f8f'], [13, -25, '#e6d7bd', '#4f8a5a'], [35, -25, '#d9b48a', '#b4784a']] };
 const LPOND = { x: -11, z: 18, r: 4.5 };
@@ -4296,9 +4316,9 @@ function buildStation(sc, s) {
     for (const sx of [-1, 1]) { box(g, 0.5, 6.6, 0.5, lam('#f2b632'), sx * 5.55, 3.7, -0.1); box(g, 0.7, 0.3, 0.7, lam('#f2b632'), sx * 5.55, 0.55, -0.1); }
     box(g, 0.6, 2, 0.6, '#3b4252', -3.5, 1, 0); box(g, 0.6, 2, 0.6, '#3b4252', 3.5, 1, 0);
     box(g, 10, 5.6, 0.6, '#1b2029', 0, 3.6, 0);
-    tvScreenMat = new THREE.MeshBasicMaterial({ map: tvRT.texture });
+    tvTex = canvasTex(512, 288, () => { }, { nearest: false }); tvScreenMat = new THREE.MeshBasicMaterial({ map: tvTex }); drawTVSign(); // v32: AI 시범 경기 대신 방 안 사람 매치 안내
     add(g, new THREE.PlaneGeometry(9.2, 5.175), tvScreenMat, 0, 3.6, 0.31, true);
-    const lt = textTexture([{ t: '● LIVE  AI 시범 경기', size: 40, col: '#ffffff' }], 512, 64, { bg: '#c7362b' });
+    const lt = textTexture([{ t: '● LIVE  사람 매치', size: 40, col: '#ffffff' }], 512, 64, { bg: '#c7362b' });
     box(g, 3.2, 0.4, 0.05, new THREE.MeshLambertMaterial({ map: lt }), -3, 6.7, 0.05, true);
   } else if (s.id === 'training') {
     for (const sx of [-1, 1]) box(g, 0.8, 3.8, 0.8, texMat(STONE_TEX), sx * 3.1, 1.9, 0);
@@ -5615,9 +5635,8 @@ function openDuelPanel(ids) { // 로비에서 사람을 클릭했을 때 (1 vs 1
   $('#dpBoard').addEventListener('click', () => { APP.duelTeams = { [id]: 1 }; S.mode = 'human'; saveSettings(); APP.onClose = null; closeModal(); openMatchPanel(); });
 }
 function openLivePanel() { // 관전 TV: 사람 매치가 있으면 고를 수 있음
-  openModal(head('관전 TV', '방 안에서 사람끼리 하는 경기를 보거나, AI 시범 경기를 봐요.') + `<div class="sec"><h3>사람 매치</h3>${liveHtml()}</div>
-    <div class="row2"><button class="go" id="lvAi">AI 시범 경기 보기</button></div>`, { kind: 'live' });
-  bindLive($('#panel')); $('#lvAi').addEventListener('click', () => { APP.onClose = null; closeModal(); startSpectateAI(); });
+  openModal(head('관전 TV', '방 안에서 사람끼리 하는 경기를 골라서 봐요.') + `<div class="sec"><h3>사람 매치</h3>${liveHtml()}</div>`, { kind: 'live' });
+  bindLive($('#panel'));
 }
 function copyText(t) {
   const done = () => toast('초대 링크를 복사했어요');
@@ -5705,6 +5724,7 @@ function gateGo() {
   if (bad) { $('#nickErr').textContent = bad; $('#nickIn').focus(); return; }
   setNick(v); APP.modalLocked = false; closeModal();
   // v18: 추천 덱 고르기 없이 기본 무기(철검 · 활 · 던지는 단검 · 구급상자 + 가죽 갑옷)로 바로 튜토리얼
+  if (store.get('tutDone', false)) { toast(v + '님, 반가워요! 로비로 가요'); return; } // v32: 튜토리얼을 한 번 했으면 다시 안 함
   if (NET.role) { toast(v + '님, 반가워요! 초대받은 방의 로비로 가요 · 튜토리얼은 훈련장에서 할 수 있어요'); return; } // v31: 초대 링크 · QR로 들어오면 바로 함께 쓰는 로비로
   startTutorial(validLoadout(copyLo({ w: DEFAULT_LO.slice(), a: 'leather' }))); toast(v + '님, 반가워요! 기본 무기로 튜토리얼을 시작해요');
 }
@@ -5967,14 +5987,9 @@ function startTraining(tutLo, isTut) {
   APP.yaw = 0; APP.pitch = -0.05; APP.camDist = 5.6; updateUI(); requestLock();
   toast(isTut ? '튜토리얼이에요. 화면 위 안내를 따라 해 보세요' : '훈련장이에요. 1~4로 무기를 바꾸고, M으로 로드아웃을 바꿔 보세요');
 }
-function startSpectate() { // v31: 방 안에 사람 매치가 있으면 고르기
-  if (inRoom() && liveMatches().length) { openLivePanel(); return; }
-  startSpectateAI();
-}
-function startSpectateAI() {
-  if (APP.modal) { APP.onClose = null; closeModal(); }
-  if (!APP.tv) APP.tv = newSpectateMatch();
-  setMatch(APP.tv); APP.scene = 'match'; APP.paused = false; releaseLock(); updateUI();
+function startSpectate() { // v32: AI 시범 경기 관전은 없앰 · 방 안의 사람 매치만 관전
+  if (!inRoom()) { toast('관전 TV는 방 안에서 사람끼리 하는 경기를 보여 줘요 · 친구 칸에서 방을 만들거나 들어가세요'); return; }
+  openLivePanel();
 }
 function goLobby() {
   if (APP.match && APP.match.net) netLeaveMatch(APP.match); // v31
@@ -6052,16 +6067,6 @@ $('#bLoad').addEventListener('click', () => { if (!APP.modal) hotLoadout(); });
 $('#bPause').addEventListener('click', () => { if (APP.match && APP.match.kind === 'spectate') goLobby(); else openPause(); });
 
 /* ================= 관전 TV ================= */
-function newSpectateMatch() { return createMatch({ kind: 'spectate', season: pick(SEASON_KEYS), size: pick([1, 2, 3, 3]), diff: pick([1, 2, 2, 3]) }); }
-function stepTV(dt) {
-  if (!APP.tv) APP.tv = newSpectateMatch();
-  stepMatch(APP.tv, dt);
-  if (APP.tv.done) {
-    const old = APP.tv; APP.tv = newSpectateMatch();
-    if (APP.scene === 'match' && APP.match === old) { APP.match = APP.tv; updateUI(); }
-    disposeMatch(old);
-  }
-}
 function spectateCamera(m, dt) {
   let n = 0, fx = 0, fz = 0; for (const u of m.units) if (u.alive) { fx += u.x; fz += u.z; n++; }
   if (n) { fx /= n; fz /= n; } else { fx = m.map.w / 2; fz = m.map.d / 2; }
@@ -6083,18 +6088,13 @@ function frame(now) {
     const hideCur = fpFree() && !APP.locked; // 1인칭: 게임 화면 위에서는 마우스 포인터를 숨김
     if (hideCur !== APP._curHidden) { APP._curHidden = hideCur; glc.style.cursor = hideCur ? 'none' : ''; }
     const spectating = APP.scene === 'match' && APP.match && APP.match.kind === 'spectate';
-    if (APP.scene === 'lobby' || (spectating && !APP.match.net)) stepTV(dt);
     netTick(dt); // v31: 방 사람 위치 주고받기 · 로비 · 훈련장에 그리기
     if (APP.scene === 'lobby') {
       updateLobby(dt); lobbyHover();
       lobbyPlayer.nameOnly = true; lobbyPlayer.name = S.nick; syncUnit(lobbyPlayer, dt, S.view === 1 || !APP.named);
       lobbyPlayer.vis.root.visible = S.view === 3;
       updateCamera(lobbyPlayer, lobbyCol, null, S.view === 1, dt);
-      const tvN = GFX[S.gfx].tv || 3; // v26: 가벼운 그래픽에서는 관전 TV를 덜 자주 그림
-      if ((tvFrame++ % tvN) === 0 && APP.tv) {
-        syncMatch(APP.tv, dt * tvN, null);
-        renderer.setRenderTarget(tvRT); renderer.render(APP.tv.scene, tvCam); renderer.setRenderTarget(null);
-      }
+      if ((tvFrame++ % 30) === 0) drawTVSign(); // v32
       renderer.render(lobbyScene, camera);
       drawLobbyHUD(hctx);
     } else {
@@ -6152,7 +6152,8 @@ function drawLobbyHUD(c) {
 function start() {
   if (started) return; started = true;
   resize(); buildLobby(); APP.yaw = -Math.PI / 2; updateUI();
-  openNameGate(); // v11: 이름 먼저
+  if (store.get('nickOk', false) && store.get('tutDone', false) && !nameProblem(S.nick)) { setNick(S.nick); toast(S.nick + '님, 다시 오셨네요! · 이름은 위의 이름 버튼으로 바꿔요'); } // v32: 이름을 적고 튜토리얼까지 했으면 바로 로비로
+  else openNameGate(); // v11: 이름 먼저
   netAutoJoin(); // v31: 초대 링크 (?room=코드)로 들어오면 그 방으로
   requestAnimationFrame(frame);
 }
