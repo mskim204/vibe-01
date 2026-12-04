@@ -267,6 +267,28 @@ tr.me td{background:rgba(242,182,50,.1)}
 }
 @media (max-width:1200px){#matchLabel{display:none}}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.mlist{display:flex;flex-direction:column;gap:6px}
+.mrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.mrow b{font-size:14px}
+.mteam{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#3b4459}
+.mteam.t0{background:#3b78e6;color:#fff}.mteam.t1{background:#e2483c;color:#fff}
+.mst{font-size:12px;color:var(--mute)}
+.tbtns{display:flex;gap:4px;flex-wrap:wrap}
+.tbtns button{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#18202d;cursor:pointer;font-size:12.5px;font-weight:600}
+.tbtns button.on{border-color:var(--gold);background:#3a3220;color:#ffe3a3}
+button.sm{padding:6px 12px;font-size:13px}
+.netst{color:var(--gold);font-size:14px;margin:0}
+.duelask{text-align:center;padding:10px 6px 4px}
+.duelask .dsw{font-size:40px;line-height:1}
+.duelask p{margin:8px 0 0;font-size:16px}
+.fslot.in{border-style:solid;border-color:#3b78e6;color:#cfe0ff;font-size:12px;font-weight:700}
+#dockMore{font-size:11px;color:var(--mute);text-align:center}
+#dockMore:empty{display:none}
+.qrrow{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.qrbox{width:132px;height:132px;flex:0 0 132px;background:#fff;border-radius:10px;padding:6px;display:grid;place-items:center;text-align:center}
+.qrbox svg{width:100%;height:100%;display:block}
+.qrrow .hint{flex:1 1 180px}
+@media (max-width:720px){.mrow .tbtns{width:100%}.mrow .tbtns button{flex:1}}
 </style>
 </head>
 <body>
@@ -297,8 +319,9 @@ tr.me td{background:rgba(242,182,50,.1)}
   </div>
 
   <div id="friendDock">
-    <h4>친구 <span class="tag">출시예정</span></h4>
+    <h4>친구 <span class="tag" id="roomTag">초대</span></h4>
     <div class="fslots"><span class="fslot me">나</span><button class="fslot" data-inv aria-label="친구 초대 자리">+</button><button class="fslot" data-inv aria-label="친구 초대 자리">+</button></div>
+    <div id="dockMore"></div>
     <button class="fbtn" data-inv><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5" r="3" fill="currentColor"/><path d="M1 14c0-3 2.2-5 5-5s5 2 5 5z" fill="currentColor"/><path d="M13 4v5M10.5 6.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>친구 초대</button>
   </div>
 
@@ -480,7 +503,7 @@ const GOLD_BUFF = { every: 1, amt: 3 }; // v27: 황금 버프 (1초마다 +1) ·
 const hasGoldBuff = u => u.alive && (u.appleGold || u.armorKind === 'gold'); // 금 갑옷(부서져도) 또는 이번 라운드에 황금사과를 먹음
 /* v17: 밀치기. 갑옷이 남아 있으면 갑옷마다 밀치기 저항 (가죽 0 · 철 50% · 다이아 80% · 에메랄드 95%) */
 const kbMul = e => e.armor > 0 && ARMORS[e.armorKind] ? 1 - (ARMORS[e.armorKind].kbRes || 0) : 1;
-function push(e, ax, az, kb, up, km) { if (e.kind !== 'fighter') return; const k = km == null ? kbMul(e) : km; /* km: 맞기 전 갑옷 기준 */ e.vx += ax * kb * k; e.vz += az * kb * k; if (up && e.onGround && k > 0.1) { e.vy = up * k; e.onGround = false; } }
+function push(e, ax, az, kb, up, km) { if (e.kind !== 'fighter') return; const k = km == null ? kbMul(e) : km; /* km: 맞기 전 갑옷 기준 */ e.vx += ax * kb * k; e.vz += az * kb * k; if (e.remote) { e.kbx = (e.kbx || 0) + ax * kb * k; e.kbz = (e.kbz || 0) + az * kb * k; } if (up && e.onGround && k > 0.1) { e.vy = up * k; e.onGround = false; if (e.remote) e.kbu = up * k; } }
 const SPAWN_SHIELD = 0; // v19: 라운드 시작 후 무적 방패 시간(초) · v21: 5초 · v22: 3.5초 · v23: 없앰 (0)
 const CRIT = { mul: 1.35, kb: 5, up: 4 }; // v17: 공중에서 근접 공격 = 크리티컬 (피해 +35%, 더 밀침)
 const ARMOR_KEYS = ['leather', 'iron', 'gold', 'diamond', 'emerald', 'ruby', 'netherite']; // v27: 금 // v23: 루비 · 네더라이트 (프리미엄)
@@ -506,7 +529,7 @@ const EVENTS = {
 function rollRandomLo(u) { // v21: 랜덤 무기 모드
   u.loadout = SLOTS.map(s => pick(s.opts)); applyArmor(u, pick(ARMOR_KEYS));
 }
-const modeName = cfg => cfg.event ? `이벤트 · ${EVENTS[cfg.event].name} 모드` : cfg.mode === 'random' ? 'AI 랜덤 매치' : 'AI 대전';
+const modeName = cfg => cfg.mode === 'human' ? '사람 매치' + (cfg.event && EVENTS[cfg.event] ? ' · ' + EVENTS[cfg.event].name + ' 모드' : '') : cfg.event ? `이벤트 · ${EVENTS[cfg.event].name} 모드` : cfg.mode === 'random' ? 'AI 랜덤 매치' : 'AI 대전';
 function evFix(u) { // 이벤트 규칙에 맞게 무기를 바꿈 (u.ev: 이벤트 이름)
   const E = EVENTS[u.ev]; if (!E) return;
   if (E.force) for (const i in E.force) { const w = E.force[i]; if (u.loadout[i] !== w) { u.loadout[i] = w; u.ammo = u.ammo || {}; u.ammo[w] = AMMO[w] || 0; if (HEALS[w]) { u.kits = HEALS[w].max; u.kitT = 0; u.healing = false; } } }
@@ -545,6 +568,15 @@ const DIFF = [
   { name: '매우 어려움', react: 0.13, err: 0.02,  lead: 0.95, spd: 1.04, cd: 0.88, heal: 0.55, dodge: 0.82, charge: [0.7, 0.95],  idle: 0,    jumpy: 0.22, note: '거의 다 맞히고 화살을 잘 피해요.' }
 ];
 const PATCH = [
+  { ver: 'v31', date: '2026-12-04', title: '사람 매치 열림 · 함께 쓰는 로비 · 사람 경기 관전', items: [
+    ['사람 매치', '출시예정이던 사람 매치가 열렸어요! 친구 칸이나 대전 게시판에서 방을 만들고 초대 링크를 보내면, 다른 집 · 다른 와이파이여도 같은 방에 모여요 (8명까지)', 'new'],
+    ['함께 쓰는 로비', '같은 방 사람들이 로비에 함께 보이고 걸어 다녀요. 훈련장에 들어가도 같은 방 사람이 보이고, 쏜 화살 · 총알도 보여요', 'new'],
+    ['대결 신청', '로비에서 다른 사람을 마우스로 클릭하면 대결을 신청해요. 대전 게시판 → 사람 매치에서는 여러 명과 팀을 짜서 신청해요 (1 vs 1 · 2 vs 1 · 2 vs 2 · 3 vs 3 …). 빈 자리는 AI 봇으로 채울 수도 있어요', 'new'],
+    ['이벤트 모드', '사람 매치에서도 이벤트 모드를 골라 방 사람들과 겨룰 수 있어요', 'new'],
+    ['관전', '방 안에서 사람끼리 하는 경기를 관전 TV · 대전 게시판 · 친구 칸에서 골라서 볼 수 있어요', 'new'],
+    ['이름표', '머리 위 이름은 로비에서만 보여요. 대전 · 훈련장에서는 이름 없이 체력 막대만 보여요', 'chg'],
+    ['순위', '리더보드에 방 순위가 생겼어요 (그 방에서 함께 한 사람 매치 기록)', 'new']
+  ] },
   { ver: 'v30', date: '2026-12-04', title: '넓어진 로비 · 옷장 · 에너지 권총 · 철검 버프', items: [
     ['로비', '로비가 넓어졌어요! 대전 게시판 양옆의 북쪽 문으로 나가 아치를 지나면 부족 마을(오두막 · 모닥불)을 직접 걸어서 구경할 수 있어요. 서쪽 문은 얼어붙은 연못(미끄러워요), 동쪽 문은 풍차와 피크닉 자리로 이어져요', 'new'],
     ['옷장', '로비 서쪽에 옷장이 생겼어요. 옷장 앞에서 열면 캐릭터를 꾸밀 수 있어요', 'new'],
@@ -657,7 +689,7 @@ const PATCH = [
     ['헤드헌터 모드', '이 모드에서만 헤드헌터가 어디를 맞혀도 999 · 한 발이면 쓰러져요', 'chg'],
     ['맵', '모든 맵에 망루(6.5칸) 같은 높은 지형지물과 엄폐물을 더 세웠어요. 시작 지점 앞에 엇갈린 통나무 방벽이 생겨서 시작하자마자 서로 보이지 않아요 (사이로 지나갈 수 있어요)', 'new'],
     ['무적 방패', '라운드 시작 무적 2초 → 5초', 'buff'],
-    ['라운드', 'AI 대전 · 사람 대결(출시예정) 라운드 시간 60초 → 45초', 'chg'],
+    ['라운드', 'AI 대전 · 사람 매치 라운드 시간 60초 → 45초', 'chg'],
     ['창', '돌진 대기 3초 → 2초', 'buff'],
     ['활', '화살 10발 → 14발', 'buff'],
     ['가죽 갑옷', '추가 체력 25 → 30', 'buff'],
@@ -798,7 +830,7 @@ const PATCH = [
     ['설정', '마우스 감도, 상하 반전, 시야 넓이, 그래픽 품질 (낮음 · 보통 · 높음)을 바꿀 수 있어요'],
     ['로비', '풀밭에 꽃밭, 울타리, 나무, 연못과 오리, 풍차, 피크닉 자리, 구름, 나비를 꾸몄어요'],
     ['리더보드', '시상대, 돌아가는 트로피, 깃발, 전광판으로 새로 꾸몄어요. 전광판에 최근 경기 결과가 보여요'],
-    ['친구', '로비 오른쪽에 친구 초대 칸이 생겼어요 (출시예정)'],
+    ['친구', '로비 오른쪽에 친구 초대 칸이 생겼어요'],
     ['패치노트', '버전을 누르면 펼쳐지고 다시 누르면 접혀요'],
     ['기타', '라운드가 끝날 때 치료 중이었으면 원래 무기로 돌아가요']
   ] },
@@ -919,7 +951,8 @@ if (!S.records.table || typeof S.records.table !== 'object') S.records.table = {
 if (!Array.isArray(S.records.history)) S.records.history = [];
 function saveSettings() {
   for (const k of ['nick', 'size', 'diff', 'map', 'mode', 'event', 'view', 'sens', 'inv', 'fov', 'gfx', 'showKeys', 'fps', 'sfx']) store.set(k, S[k]);
-  store.set('los6', S.los); store.set('loIdx6', S.loIdx); store.set('keys6', S.keys); store.set('look1', S.look);
+  store.set('los6', S.los); store.set('loIdx6', S.loIdx); store.set('keys6', S.keys); store.set('look1', S.look); if (S.hm) store.set('hm1', S.hm);
+  try { netProfileChanged(); } catch (e) { } // v31: 방 사람들에게 내 이름 · 모습 · 로드아웃
 }
 const curLo = () => S.los[S.loIdx];
 const kl = a => keyLabel(S.keys[a]);
@@ -1579,7 +1612,7 @@ function ownMat(color, own) { const m = new THREE.MeshLambertMaterial({ color })
 function createUnitMesh(u) {
   const root = new THREE.Group(), own = [], v = { root, own };
   if (u.kind !== 'fighter') return createDummyMesh(u, v);
-  const tc = TEAM[u.team], L = u.isPlayer ? S.look : null; // v10: 내 캐릭터는 꾸민 모양, 봇은 기본 모양
+  const tc = TEAM[u.team], L = u.look ? validLook(u.look) : u.isPlayer ? S.look : null; // v10: 내 캐릭터는 꾸민 모양, 봇은 기본 모양
   const shirt = ownMat(tc.col, own), pants = ownMat(L && L.pants !== 'team' ? L.pants : tc.pants, own), skin = ownMat(L ? L.skin : SKIN, own), hat = ownMat(L ? L.hatCol : tc.dark, own);
   const faceM = new THREE.MeshLambertMaterial({ map: L ? faceTex(L.skin, L.eyes) : FACE_TEX }); faceM.userData.own = true; own.push(faceM);
   const limb = (x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); root.add(p); return p; };
@@ -1758,15 +1791,15 @@ function makeTag(u, v) {
   v.tagTex = tex; v.tagKey = '';
 }
 function drawTag(u, v) {
-  const no = !!u.nameOnly, key = (no ? 'N|' + u.name : u.name + '|' + Math.ceil(u.hp) + '|' + u.max + '|' + Math.ceil(u.armor) + '|' + u.armorKind + '|' + Math.ceil(u.gold || 0)); if (key === v.tagKey) return; v.tagKey = key;
+  const no = !!u.nameOnly, nn = !!u.noName, key = (no ? 'N|' + u.name + '|' + (u.tagCol || '') : (nn ? '-|' : '') + u.name + '|' + Math.ceil(u.hp) + '|' + u.max + '|' + Math.ceil(u.armor) + '|' + u.armorKind + '|' + Math.ceil(u.gold || 0)); if (key === v.tagKey) return; v.tagKey = key;
   const c = v.tagTex._ctx; c.clearRect(0, 0, 256, 72);
   c.font = `bold 26px ${FONT_B}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   if (no) { // v16: 내 캐릭터는 이름만 (체력은 화면 아래에 있음)
     c.font = `bold 30px ${FONT_B}`; const tw = Math.min(250, c.measureText(u.name).width + 34);
     c.fillStyle = 'rgba(15,20,30,.78)'; rrPath(c, 128 - tw / 2, 14, tw, 44, 22); c.fill();
-    c.fillStyle = '#ffd34d'; c.fillText(u.name, 128, 37); v.tagTex.needsUpdate = true; return;
+    c.fillStyle = u.tagCol || '#ffd34d'; c.fillText(u.name, 128, 37); v.tagTex.needsUpdate = true; return;
   }
-  c.lineWidth = 6; c.strokeStyle = 'rgba(15,20,30,.85)'; c.strokeText(u.name, 128, 20); c.fillStyle = '#ffffff'; c.fillText(u.name, 128, 20);
+  if (!nn) { c.lineWidth = 6; c.strokeStyle = 'rgba(15,20,30,.85)'; c.strokeText(u.name, 128, 20); c.fillStyle = '#ffffff'; c.fillText(u.name, 128, 20); } // v31: 대전에서는 머리 위 이름 없음
   c.fillStyle = 'rgba(15,20,30,.85)'; rrPath(c, 38, 40, 180, 26, 9); c.fill();
   c.fillStyle = u.kind !== 'fighter' ? '#e3c36a' : TEAM[u.team].col; rrPath(c, 41, 49, 174 * clamp(u.hp / u.max, 0, 1), 14, 6); c.fill();
   if (u.armor > 0) { c.fillStyle = ARMORS[u.armorKind] ? ARMORS[u.armorKind].bar : '#c9d6e6'; rrPath(c, 41, 43, 174 * clamp(u.armor / u.armorMax, 0, 1), 4, 2); c.fill(); }
@@ -1896,6 +1929,18 @@ function createMatch(cfg) {
       u.x = u.spawn.x; u.z = u.spawn.z;
     }
     m.state = 'fight';
+  } else if (cfg.roster) { // v31: 사람 매치 (방 사람 + 빈 자리 AI 봇)
+    const idx = [0, 0];
+    for (const r of cfg.roster) {
+      const isP = r.owner === 'me', lo = r.lo ? validLoadout(r.lo) : randomLoadout();
+      const u = makeUnit({ name: r.name, team: r.team, isPlayer: isP, diff: cfg.diff, spawn: m.map.spawns[r.team][idx[r.team]++], loadout: lo.w, look: r.look ? validLook(r.look) : null });
+      u.ev = cfg.event; applyArmor(u, lo.a); evFix(u);
+      if (r.owner && !isP) u.remote = r.owner;
+      if (!r.owner) { u.ai = newAI(); u.spd = DIFF[cfg.diff].spd; }
+      if (isP) m.player = u;
+      m.units.push(u);
+    }
+    resetRound(m);
   } else {
     const enemyNames = ['적 봇 1', '적 봇 2', '적 봇 3'], allyNames = ['아군 봇 1', '아군 봇 2'];
     for (let team = 0; team < 2; team++) for (let i = 0; i < cfg.size; i++) {
@@ -1917,10 +1962,12 @@ function resetRound(m) {
   for (const u of m.units) {
     if (u.dmgBy) u.dmgBy.clear(); // v25: 어시스트 기록은 라운드마다 새로
     if (EVENTS[u.ev] && EVENTS[u.ev].random) rollRandomLo(u); // v21: 랜덤 무기 모드
-    else if (u.ai && m.kind === 'battle' && m.player && u.team !== m.player.team) { const lo = randomLoadout(); u.loadout = lo.w; applyArmor(u, lo.a); evFix(u); } // v24: 적 AI는 라운드마다 로드아웃(갑옷 포함)이 바뀜
+    else if (u.ai && m.kind === 'battle' && m.player && u.team !== m.player.team && !m.cfg.roster) { const lo = randomLoadout(); u.loadout = lo.w; applyArmor(u, lo.a); evFix(u); } // v24: 적 AI는 라운드마다 로드아웃(갑옷 포함)이 바뀜
     Object.assign(u, { alive: true, hp: u.max, x: u.spawn.x, z: u.spawn.z, y: 0, vx: 0, vy: 0, vz: 0, onGround: true, swordCd: 0, dashCd: 0, skillCd: 0, stabT: 0, dashKind: '', shieldT: 0, frozenT: 0, snowN: 0, snowT: 0, thawT: 0, swingT: 0, bowCd: 0, charging: false, chargeT: 0,
-      healing: false, healT: 0, regen: 0, hornT: 0, gold: 0, appleGold: false, goldAcc: 0, calmT: 0, revived: false, /* v27 */ reflectT: 0, inRing: false, /* v29 */ blocking: false, kits: healOf(u).max, kitT: 0, armor: u.armorMax, throwT: 0, ammo: fullAmmo(u.loadout), daggerCd: 0, spearCh: false, spearT: 0, dashT: 0, dashHit: null, land: 0, shotT: 99, recoilT: 0, flash: 0, returnSlot: null, face: u.team === 0 ? 0 : Math.PI, slot: u.isPlayer ? u.slot : firstSlot(u), deadAnim: 0, fireCd: 0, burnN: 0, burnTick: 0, burnSrc: null });
+      healing: false, healT: 0, regen: 0, hornT: 0, gold: 0, appleGold: false, goldAcc: 0, calmT: 0, revived: false, /* v27 */ reflectT: 0, inRing: false, /* v29 */ blocking: false, kits: healOf(u).max, kitT: 0, armor: u.armorMax, throwT: 0, ammo: fullAmmo(u.loadout), daggerCd: 0, spearCh: false, spearT: 0, dashT: 0, dashHit: null, land: 0, shotT: 99, recoilT: 0, flash: 0, returnSlot: null, face: u.team === 0 ? 0 : Math.PI, slot: u.isPlayer || u.remote ? u.slot : firstSlot(u), deadAnim: 0, fireCd: 0, burnN: 0, burnTick: 0, burnSrc: null });
     if (u.ai) { const old = u.ai; u.ai = newAI(); u.ai.strafe = old.strafe; }
+    if (u.pendingLo) { applyLoadout(u, u.pendingLo); u.ammo = fullAmmo(u.loadout); u.kits = healOf(u).max; u.pendingLo = null; } // v31: 다른 사람이 바꾼 로드아웃
+    if (u.remote && !slotOk(u, u.slot)) u.slot = firstSlot(u);
   }
   if (m.player && m.pendingLoadout && EVENTS[m.player.ev] && EVENTS[m.player.ev].random) m.pendingLoadout = null;
   if (m.player && m.pendingLoadout) { applyLoadout(m.player, m.pendingLoadout); m.player.ammo = fullAmmo(m.player.loadout); m.player.kits = healOf(m.player).max; m.pendingLoadout = null; }
@@ -2013,6 +2060,7 @@ function sfx(kind, vol, key) {
 }
 /* v27: 경기 소리 – 내 소리는 크게, 다른 사람 소리는 내 캐릭터와 가까울수록 크게 (28칸 넘으면 안 들림) */
 function sfxAt(m, u, kind) {
+  if (m && m.net && m.net.host && m.net.fx.length < 160) m.net.fx.push(['s', kind, u.id || 0, r2(u.x), r2(u.z)]); // v31: 다른 사람 화면에도 소리
   if (!m || m !== APP.match || !S.sfx) return;
   if (u.isPlayer) { sfx(kind, 1); return; }
   const p = m.player; if (!p) return;
@@ -2028,7 +2076,7 @@ function snowHit(m, e, src) { // v22: 눈덩이 3번 맞으면 3초 동안 얼�
     if (e.healing) { e.healing = false; e.healT = 0; }
     burst(m, e.x, e.y + 1.2, e.z, '#8ff0ff', 16);
     floatText(m, e, 3.1, '얼어붙음!', '#8ff0ff', 1.2, e.isPlayer);
-    if (e.isPlayer && m === APP.match) toast(`얼어붙었어요! ${SNOWBALL.freezeT}초 동안 움직이지 못하고 근접 공격만 할 수 있어요`);
+    note(m, e, `얼어붙었어요! ${SNOWBALL.freezeT}초 동안 움직이지 못하고 근접 공격만 할 수 있어요`);
   } else if (e.isPlayer || (src && src.isPlayer)) floatText(m, e, 3.1, '눈 ' + e.snowN + '/' + SNOWBALL.hits, '#dff6ff', 0.8);
 }
 function hurt(m, e, amt, src, wname, head, ranged, noBlock, armorMul) { // v25: armorMul – 갑옷을 더 세게 깎음 (산탄총 · 쇼티)
@@ -2050,17 +2098,18 @@ function hurt(m, e, amt, src, wname, head, ranged, noBlock, armorMul) { // v25: 
     if (e.armor <= 0) {
       e.armor = 0; burst(m, e.x, e.y + 1.5, e.z, '#c9d6e6', 10);
       if (e.kind === 'fighter' || m.kind === 'training') floatText(m, e, 3.1, '갑옷 파괴', '#c9d6e6', 1.2);
-      if (e.isPlayer && m === APP.match) toastOnce('갑옷이 부서졌어요');
+      note(m, e, '갑옷이 부서졌어요', 1);
     }
   }
   e.hp -= left; e.flash = 0.15; e.lastHitT = 0;
-  if (e.calmT > 0 && amt > 0) { e.calmT = HEALS.revive.calm; if (e.isPlayer && m === APP.match) toastOnce(`맞았어요 · 다시 ${HEALS.revive.calm}초 동안 버텨야 기력을 회복해요`); } // v27: 부활 뒤 맞으면 7초를 처음부터
-  if (e.healing && !healOf(e).noBreak) { e.healing = false; e.healT = 0; if (e.returnSlot != null) { e.slot = e.returnSlot; e.returnSlot = null; } if (e.isPlayer) toast('맞아서 치료가 끊겼어요'); }
-  if (e.isPlayer && m === APP.match) { APP.hurtT = 0.45; if (amt > 0) { APP.shakeT = 0.2; APP.shakeA = clamp(amt / 50, 0.3, 1); sfx('hurt'); } } // v26: 맞으면 화면이 살짝 흔들림
-  const showNum = (src && src.isPlayer) || m.kind === 'training' || m.kind === 'spectate';
-  if (showNum) m.texts.push({ x: e.x + rand(-0.3, 0.3), y: e.y + (head ? 2.7 : 2.3), z: e.z + rand(-0.3, 0.3), txt: String(amt), col: head ? '#ff4b3e' : src && src.isPlayer ? '#ffe08a' : '#ffffff', t: 1, big: !!(src && src.isPlayer), sub: head ? '헤드샷' : '' });
+  if (e.calmT > 0 && amt > 0) { e.calmT = HEALS.revive.calm; note(m, e, `맞았어요 · 다시 ${HEALS.revive.calm}초 동안 버텨야 기력을 회복해요`, 1); } // v27: 부활 뒤 맞으면 7초를 처음부터
+  if (e.healing && !healOf(e).noBreak) { e.healing = false; e.healT = 0; if (e.returnSlot != null) { e.slot = e.returnSlot; e.returnSlot = null; } note(m, e, '맞아서 치료가 끊겼어요'); }
+  tell(m, e, ['hurt', amt]); if (e.isPlayer && m === APP.match) { APP.hurtT = 0.45; if (amt > 0) { APP.shakeT = 0.2; APP.shakeA = clamp(amt / 50, 0.3, 1); sfx('hurt'); } } // v26: 맞으면 화면이 살짝 흔들림
+  const showNum = (src && human(src)) || m.kind === 'training' || m.kind === 'spectate';
+  if (showNum) m.texts.push({ x: e.x + rand(-0.3, 0.3), y: e.y + (head ? 2.7 : 2.3), z: e.z + rand(-0.3, 0.3), txt: String(amt), col: head ? '#ff4b3e' : src && human(src) ? '#ffe08a' : '#ffffff', t: 1, big: !!(src && human(src)), sub: head ? '헤드샷' : '', vw: src && src.remote ? src.remote : src && src.isPlayer && m.net ? 'h' : 0 }); // v31: vw – 이 숫자를 볼 사람
   if (src) src.stats.dmg += amt;
   if (src && src !== e && src.team !== e.team && amt > 0) (e.dmgBy || (e.dmgBy = new Map())).set(src, m.clock); // v25: 어시스트 (10초 안에 피해를 준 사람)
+  if (src && src.remote && e !== src && amt > 0) tell(m, src, ['hit', head ? 1 : 0, e.id]);
   if (src && src.isPlayer && m === APP.match && e !== src) { APP.hitT = 0.28; APP.hitHead = !!head; if (amt > 0) { sfx(head ? 'head' : 'hit'); e.hitPop = 0.12; } } // v26: 타격감 (소리 + 맞은 적이 살짝 커졌다 돌아옴)
   if (m.tut && src && src.isPlayer && e !== src && !noBlock) tutEvent(m, SLOTS[2].opts.some(w => WPN[w].name === wname) ? 'throw' : ranged ? 'shot' : 'hit'); // v13: 튜토리얼
   if (e.frozenT > 0 && e.hp > 0 && GUN_W.some(w => WPN[w].name === wname)) { // v22: 얼어붙은 적을 총으로 맞히면 얼음이 반으로 줄어듦
@@ -2082,6 +2131,7 @@ function hurt(m, e, amt, src, wname, head, ranged, noBlock, armorMul) { // v25: 
   if (e.dmgBy) { for (const [s, t] of e.dmgBy) if (s !== src && s.team !== e.team && m.clock - t < 10) s.stats.a = (s.stats.a || 0) + 1; e.dmgBy.clear(); } // v25: 어시스트
   burst(m, e.x, e.y + 1.3, e.z, TEAM[e.team].col, 16);
   if (src && src.isPlayer && m === APP.match) { APP.note = { txt: '처치!', sub: e.name + (head ? ' · 헤드샷' : ''), t: 1.8 }; APP.killT = 0.5; sfx('kill'); } // v26
+  if (src && src.remote && src !== e) tell(m, src, ['kill', e.name + (head ? ' · 헤드샷' : '')]);
   m.feed.unshift({ a: src ? src.name : '', at: src ? src.team : 0, b: e.name, bt: e.team, w: wname + (head ? ' · 헤드샷' : ''), t: 5 });
   if (m.feed.length > 5) m.feed.length = 5;
 }
@@ -2094,6 +2144,7 @@ function reviveUnit(m, e, src, wname, head) {
   burst(m, e.x, e.y + 1.3, e.z, '#ff8ac4', 18);
   m.feed.unshift({ a: src ? src.name : '', at: src ? src.team : 0, b: e.name + ' (부활)', bt: e.team, w: wname + (head ? ' · 헤드샷' : ''), t: 5 }); if (m.feed.length > 5) m.feed.length = 5;
   if (src && src.isPlayer && m === APP.match) { APP.note = { txt: '처치!', sub: e.name + ' · 부활의 조각으로 다시 일어남', t: 1.8 }; APP.killT = 0.5; sfx('kill'); }
+  if (src && src.remote && src !== e) tell(m, src, ['kill', e.name + ' · 부활의 조각으로 다시 일어남']);
   // 근처 빈자리 찾기 (3~8칸, 막히지 않은 곳)
   let px = e.x, pz = e.z;
   for (let i = 0; i < 40; i++) {
@@ -2101,14 +2152,16 @@ function reviveUnit(m, e, src, wname, head) {
     if (!obstacleAt(x, z, e.r + 0.15, 0, m.map)) { px = x; pz = z; break; }
   }
   Object.assign(e, { x: px, z: pz, y: 0, vx: 0, vy: 0, vz: 0, onGround: true, hp: H.hp, kits: 0, revived: true, calmT: H.calm, gold: 0, /* v28: 황금 버프(금 갑옷 · 황금사과)는 부활해도 그대로 (appleGold 유지) */
-    frozenT: 0, snowN: 0, thawT: 0, burnN: 0, burnSrc: null, healing: false, healT: 0, regen: 0, charging: false, chargeT: 0, spearCh: false, spearT: 0, dashT: 0, blocking: false, returnSlot: null, flash: 0.15 });
+    frozenT: 0, snowN: 0, thawT: 0, burnN: 0, burnSrc: null, healing: false, healT: 0, regen: 0, charging: false, chargeT: 0, spearCh: false, spearT: 0, dashT: 0, blocking: false, returnSlot: null, flash: 0.15, tp: (e.tp | 0) + 1 }); // v31: tp – 순간이동 (다른 사람 화면에 알림)
   if (!slotOk(e, e.slot) || e.slot === 3) e.slot = firstSlot(e);
   burst(m, e.x, e.y + 1.3, e.z, '#ffd6ea', 14);
   floatText(m, e, 3.1, '부활!', '#ff8ac4', 1.4, e.isPlayer);
   if (e.isPlayer && m === APP.match) { toast(`부활의 조각으로 다시 일어났어요! ${H.calm}초 동안 안 맞고 버티면 체력이 가득 차요`); sfx('revive'); }
+  if (e.remote) { tell(m, e, ['t', `부활의 조각으로 다시 일어났어요! ${H.calm}초 동안 안 맞고 버티면 체력이 가득 차요`]); tell(m, e, ['snd', 'revive']); }
 }
 function floatText(m, u, dy, txt, col, t, big) { m.texts.push({ x: u.x, y: u.y + dy, z: u.z, txt, col, t: t || 1, big }); }
 function burst(m, x, y, z, color, n) {
+  if (m.net && m.net.host && m.net.fx.length < 160) m.net.fx.push(['b', r2(x), r2(y), r2(z), color, n]); // v31
   n = Math.max(1, Math.round(n * (GFX[S.gfx].parts || 1))); // v26: 가벼운 그래픽에서는 조각을 덜 만듦
   const mt = lam(color);
   for (let i = 0; i < n; i++) {
@@ -2124,12 +2177,8 @@ function swing(u, m, power, stab) {
   sfxAt(m, u, w === 'axe' || w === 'scythe' ? 'heavy' : sp ? (pw > 0.2 ? 'dash' : 'stab') : 'swing'); // v27: 휘두르는 소리
   u.swordCd = W.cd; u.swingT = W.anim; u.stabT = stab ? W.anim : 0;
   const hitSet = new Set();
-  const g = new THREE.Group(); g.position.set(u.x, u.y + 1.25, u.z); g.rotation.y = -u.face;
-  const mt = new THREE.MeshBasicMaterial({ color: pw >= 1 || stab ? '#ffe08a' : w === 'ddagger' ? '#8ff0ff' : w === 'katana' ? '#ff9bb0' : w === 'scythe' ? '#c9a8ff' : w === 'axe' ? '#ffb27a' : '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }); mt.userData.own = true;
-  const gk = 'slash_' + w + (stab ? '_stab' : ''), geo = GEO[gk] || (GEO[gk] = sp ? new THREE.RingGeometry(0.62, 1, 8, 1, -W.arc, W.arc * 2) : new THREE.RingGeometry(W.range * (stab ? 0.3 : 0.63), W.range, 18, 1, -W.arc, W.arc * 2));
-  const arc = new THREE.Mesh(geo, mt); arc.rotation.x = -Math.PI / 2; g.add(arc);
-  if (sp) arc.scale.set(range, range, 1);
-  m.scene.add(g); m.fx.push({ obj: g, mat: mt, t: Math.min(0.2, W.anim + 0.05), life: Math.min(0.2, W.anim + 0.05) });
+  swingArc(m, u, w, stab, pw);
+  if (m.net && m.net.host) m.net.fx.push(['sw', u.id, w, stab ? 1 : 0, r2(pw)]); // v31
   for (const e of m.units) {
     if (!e.alive || e.team === u.team) continue;
     const d = dist2d(u, e); if (d > (range + e.r) * MELEE_HB || Math.abs(e.y - u.y) > 1.6) continue;
@@ -2147,6 +2196,15 @@ function swing(u, m, power, stab) {
     burst(m, e.x, e.y + 1.4, e.z, '#fff3c4', 5);
   }
   return hitSet;
+}
+function swingArc(m, u, w, stab, pw) { // 휘두른 자리에 남는 빛 (v31: 다른 사람 화면에서도 씀)
+  const W0 = MELEE[w], sp = w === 'spear', W = stab ? Object.assign({}, W0, { range: SCYTHE.stabRange, arc: SCYTHE.stabArc }) : W0, range = W.range + (SPEAR_CH.range - W.range) * pw;
+  const g = new THREE.Group(); g.position.set(u.x, u.y + 1.25, u.z); g.rotation.y = -u.face;
+  const mt = new THREE.MeshBasicMaterial({ color: pw >= 1 || stab ? '#ffe08a' : w === 'ddagger' ? '#8ff0ff' : w === 'katana' ? '#ff9bb0' : w === 'scythe' ? '#c9a8ff' : w === 'axe' ? '#ffb27a' : '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }); mt.userData.own = true;
+  const gk = 'slash_' + w + (stab ? '_stab' : ''), geo = GEO[gk] || (GEO[gk] = sp ? new THREE.RingGeometry(0.62, 1, 8, 1, -W.arc, W.arc * 2) : new THREE.RingGeometry(W.range * (stab ? 0.3 : 0.63), W.range, 18, 1, -W.arc, W.arc * 2));
+  const arc = new THREE.Mesh(geo, mt); arc.rotation.x = -Math.PI / 2; g.add(arc);
+  if (sp) arc.scale.set(range, range, 1);
+  m.scene.add(g); m.fx.push({ obj: g, mat: mt, t: Math.min(0.2, W.anim + 0.05), life: Math.min(0.2, W.anim + 0.05) });
 }
 /* 창 돌진: 모은 만큼 앞으로 달려 나가며, 부딪힌 적을 한 번씩 때림 (찌르기에 이미 맞은 적은 빼고) */
 function startDash(u, m, p) {
@@ -2241,13 +2299,13 @@ function firePellets(u, m, ox, oy, oz, nx, ny, nz, w) { // v24: 산탄총 · 쇼
     let dx = nx + rx * cx + ux * cy, dy = ny + uy * cy, dz = nz + rz * cx + uz * cy; const d = Math.hypot(dx, dy, dz);
     const a = { x: ox, y: oy, z: oz, ox, oz, vx: dx / d * G.spd, vy: dy / d * G.spd, vz: dz / d * G.spd, dmg: 0, hd: 0, grav: 0, hb: G.hit, wname: WPN[w].name,
       team: u.team, owner: u, life: G.life, stuckT: 0, full: true, seen: null, pellet: true, bullet: true, /* v29: 카타나 반사 */ grp, G };
-    a.mesh = pelletMesh(); a.mesh.position.set(ox, oy, oz); m.scene.add(a.mesh); m.arrows.push(a);
+    a.mesh = pelletMesh(); a.mk = 'p'; a.mesh.position.set(ox, oy, oz); m.scene.add(a.mesh); m.arrows.push(a);
   }
   u.ammo[w]--; u.shotT = 0; u.recoilT = 0.35; u.charging = false; u.chargeT = 0; if (w !== 'shotgun') u.throwT = G.anim;
   const fp = u.isPlayer && m === APP.match && APP.fpEye, mz = fp ? 3 : 0.4; // 1인칭에서는 불꽃을 멀리 (눈앞을 가리지 않게)
   burst(m, ox + nx * mz, oy + ny * mz, oz + nz * mz, '#ffd34d', fp ? 3 : 6);
   const am = u.ammo[w], cdk = w === 'shotgun' ? 'bowCd' : 'daggerCd';
-  if (am > 0 && am % G.mag === 0) { u[cdk] = G.reload; if (u.isPlayer && m === APP.match) toast(`탄창을 다 썼어요 · ${G.reload}초 재장전 (남은 ${am}발)`); }
+  if (am > 0 && am % G.mag === 0) { u[cdk] = G.reload; note(m, u, `탄창을 다 썼어요 · ${G.reload}초 재장전 (남은 ${am}발)`); }
   else u[cdk] = G.cd;
   if (u.isPlayer && m === APP.match && am <= 0) toast(`${WPN[w].name} 탄약을 다 썼어요 · ${m.kind === 'training' ? '잠시 뒤 다시 채워져요' : '다른 무기로 싸우세요 (다음 라운드에 채워져요)'}`);
 }
@@ -2259,16 +2317,16 @@ function pelletDmg(a, head) { // 날아간 거리가 멀수록 약해짐
 function throwMolotov(u, m, gren) { // v29: gren – 수류탄
   const fx = Math.cos(u.face), fz = Math.sin(u.face);
   let ox = u.x + fx * 0.5, oy = u.y + 1.8, oz = u.z + fz * 0.5;
-  if (u.isPlayer && m === APP.match && APP.fpEye) { const e = APP.fpEye; ox = e.x + e.fx * 0.5; oy = e.y + e.fy * 0.5 - 0.1; oz = e.z + e.fz * 0.5; }
+  const EY = u.isPlayer && m === APP.match ? APP.fpEye : u.remote ? u.eye : null; if (EY) { const e = EY; ox = e.x + e.fx * 0.5; oy = e.y + e.fy * 0.5 - 0.1; oz = e.z + e.fz * 0.5; }
   const ap = u.aimPoint, g = FIRE.grav; let vx, vy, vz;
-  if (ap && (ap.hit || !u.isPlayer)) {
+  if (ap && (ap.hit || !human(u))) {
     let tx = ap.x - ox, tz = ap.z - oz; const hd = Math.hypot(tx, tz) || 0.01;
     if (hd > FIRE.range) { tx *= FIRE.range / hd; tz *= FIRE.range / hd; }
     const T = clamp(Math.min(hd, FIRE.range) / 15, 0.25, 1.3);
     vx = tx / T; vz = tz / T; vy = (ap.y - oy + 0.5 * g * T * T) / T;
   } else { const p = u.pitch || 0, s = 17; vx = Math.cos(p) * fx * s; vz = Math.cos(p) * fz * s; vy = Math.sin(p) * s + 3; }
   const a = { x: ox, y: oy, z: oz, vx, vy, vz, dmg: 0, hd: 0, grav: g, hb: 1, wname: gren ? WPN.grenade.name : WPN.molotov.name, team: u.team, owner: u, life: 4, stuckT: 0, full: true, seen: null, molo: !gren, gren: !!gren };
-  a.mesh = gren ? grenadeMesh() : moloMesh(u.team); a.mesh.position.set(ox, oy, oz); m.scene.add(a.mesh); m.arrows.push(a);
+  a.mesh = gren ? grenadeMesh() : moloMesh(u.team); a.mk = gren ? 'g' : 'm'; a.mesh.position.set(ox, oy, oz); m.scene.add(a.mesh); m.arrows.push(a);
   u.throwT = 0.25;
 }
 /* v29: 카타나 반사 – 총알을 쏜 사람 쪽으로 되돌려 보냄 (피해 KATANA.refMul배). 산탄은 그 자리의 한 알 피해로 바꿔서 따로 맞힘 */
@@ -2293,12 +2351,15 @@ function explodeGrenade(m, x, y, z, owner) {
     const km = kbMul(e); hurt(m, e, H.dmg * (owner.dmgMul || 1), owner, WPN.grenade.name, false, true, true);
     const a = d > 0.05 ? Math.atan2(e.z - z, e.x - x) : Math.random() * TAU; push(e, Math.cos(a), Math.sin(a), H.kb, 5, km);
   }
-  const mat = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.75, depthWrite: false }); mat.userData.own = true;
-  const s = new THREE.Mesh(GEO.boomBall || (GEO.boomBall = new THREE.SphereGeometry(1, 16, 10)), mat); s.position.set(x, Math.max(0.3, y), z); s.scale.setScalar(H.r * 0.6); m.scene.add(s);
-  m.fx.push({ obj: s, mat, t: 0.35, life: 0.35, grow: H.r });
+  boomFx(m, x, y, z); if (m.net && m.net.host) m.net.fx.push(['gx', r2(x), r2(y), r2(z)]);
   burst(m, x, y + 0.5, z, '#ffb347', 14); burst(m, x, y + 0.8, z, '#5a5a5a', 10); burst(m, x, y + 0.3, z, '#ffe08a', 8);
   sfxAt(m, { isPlayer: !!owner.isPlayer, x, z }, 'explode');
   const p = m.player; if (p && m === APP.match && Math.hypot(p.x - x, p.z - z) < 10) { APP.shakeT = 0.3; APP.shakeA = 0.8; }
+}
+function boomFx(m, x, y, z) { // v31: 폭발하는 불덩이 (다른 사람 화면에서도 씀)
+  const H = HEALS.grenade, mat = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.75, depthWrite: false }); mat.userData.own = true;
+  const s = new THREE.Mesh(GEO.boomBall || (GEO.boomBall = new THREE.SphereGeometry(1, 16, 10)), mat); s.position.set(x, Math.max(0.3, y), z); s.scale.setScalar(H.r * 0.6); m.scene.add(s);
+  m.fx.push({ obj: s, mat, t: 0.35, life: 0.35, grow: H.r });
 }
 function grenadeMesh() { // v29: 수류탄 (초록 몸통 + 회색 손잡이)
   const g = new THREE.Group();
@@ -2307,6 +2368,11 @@ function grenadeMesh() { // v29: 수류탄 (초록 몸통 + 회색 손잡이)
   return g;
 }
 function igniteFire(m, x, y, z, owner) {
+  const v = fireVis(m, x, y, z);
+  m.fires.push({ x, y, z, t: FIRE.dur, team: owner.team, owner, g: v.g, mat: v.mat, fl: v.fl });
+  burst(m, x, y + 0.6, z, '#ff8a1a', 14);
+}
+function fireVis(m, x, y, z) { // v31: 불 모양만 (다른 사람 화면에서도 씀)
   const H = FIRE.half, g = new THREE.Group(); g.position.set(x, y, z); m.scene.add(g);
   const mat = new THREE.MeshBasicMaterial({ color: '#ff6a10', transparent: true, opacity: 0.5, depthWrite: false }); mat.userData.own = true;
   const pl = new THREE.Mesh(GEO.firePl || (GEO.firePl = new THREE.PlaneGeometry(H * 2, H * 2)), mat); pl.rotation.x = -Math.PI / 2; pl.position.y = 0.06; g.add(pl);
@@ -2316,8 +2382,7 @@ function igniteFire(m, x, y, z, owner) {
     b.ph = Math.random() * TAU; fl.push(b);
   }
   for (const sx of [-1, 1]) for (const k of [-1, 1]) { box(g, H * 2, 0.08, 0.12, '#2b1a10', 0, 0.05, k * H, true); box(g, 0.12, 0.08, H * 2, '#2b1a10', sx * H, 0.05, 0, true); } // 그을린 테두리
-  m.fires.push({ x, y, z, t: FIRE.dur, team: owner.team, owner, g, mat, fl });
-  burst(m, x, y + 0.6, z, '#ff8a1a', 14);
+  return { g, mat, fl };
 }
 function removeFire(m, f) { m.scene.remove(f.g); f.mat.dispose(); }
 function stepFires(m, dt) {
@@ -2335,7 +2400,7 @@ function stepFires(m, dt) {
           continue;
         }
         if (!(e.burnN > 0)) {
-          e.burnTick = 1; if (e.isPlayer && m === APP.match) toastOnce(`몸에 불이 붙었어요! (${FIRE.first} 피해, 그 뒤 1초마다 ${FIRE.tick})`);
+          e.burnTick = 1; note(m, e, `몸에 불이 붙었어요! (${FIRE.first} 피해, 그 뒤 1초마다 ${FIRE.tick})`, 1);
           e.burnN = FIRE.burn; e.burnSrc = f.owner;
           hurt(m, e, FIRE.first, f.owner, WPN.molotov.name, false, false, true); // v20: 처음 불이 붙을 때 27
           continue;
@@ -2370,7 +2435,7 @@ function shoot(u, m) {
   const hd = oneShot ? 999 : (dg ? T.head : xb ? X.head : BOW.head[0] + (BOW.head[1] - BOW.head[0]) * p) * u.dmgMul;
   const fx = Math.cos(u.face), fz = Math.sin(u.face), rx = -fz, rz = fx;
   let ox = u.x + fx * 0.6 + rx * 0.25, oy = u.y + 1.65, oz = u.z + fz * 0.6 + rz * 0.25;
-  if (u.isPlayer && m === APP.match && APP.fpEye) { const e = APP.fpEye; ox = e.x + e.fx * 0.5 + rx * 0.12; oy = e.y + e.fy * 0.5 - 0.12; oz = e.z + e.fz * 0.5 + rz * 0.12; }
+  const EY = u.isPlayer && m === APP.match ? APP.fpEye : u.remote ? u.eye : null; if (EY) { const e = EY; ox = e.x + e.fx * 0.5 + rx * 0.12; oy = e.y + e.fy * 0.5 - 0.12; oz = e.z + e.fz * 0.5 + rz * 0.12; }
   let tx, ty, tz;
   if (u.aimPoint) { tx = u.aimPoint.x; ty = u.aimPoint.y; tz = u.aimPoint.z; }
   else { tx = ox + fx * 20; ty = oy; tz = oz + fz * 20; }
@@ -2379,7 +2444,7 @@ function shoot(u, m) {
   // v8: 예전에는 조준점까지 떨어질 만큼 늘 위로 쏴서, 조준점이 하늘(150칸 앞)이나 먼 벽이면 화살이 크게 위로 날아갔음.
   // 이제 조준점에 실제로 무언가 있을 때만, 25칸까지의 거리만큼만 아주 조금 올려 쏨 (가까운 적은 조준점에 맞고, 먼 곳은 조금씩 떨어짐)
   // 단검은 빨리 떨어지는 무기라 10칸까지만
-  if (u.isPlayer && u.aimPoint && u.aimPoint.hit) { const tof = Math.min(d, dg ? T.lift : 25) / spd; dy += 0.5 * grav * tof * tof; d = Math.hypot(dx, dy, dz); }
+  if (human(u) && u.aimPoint && u.aimPoint.hit) { const tof = Math.min(d, dg ? T.lift : 25) / spd; dy += 0.5 * grav * tof * tof; d = Math.hypot(dx, dy, dz); }
   if (w === 'shotgun' || (dg && T.pelletW)) { sfxAt(m, u, 'shotgun'); firePellets(u, m, ox, oy, oz, dx / d, dy / d, dz / d, w); return; } // v15 · v24: 쇼티 · v27: 소리
   sfxAt(m, u, gun ? 'boom' : w === 'rifle' ? 'rifle' : w === 'epistol' ? 'zap' : w === 'pistol' ? 'gun' : w === 'crossbow' ? 'xbow' : w === 'bow' ? 'bow' : w === 'snowball' ? 'snow' : 'throw'); // v27: 쏘는 소리
   const a = { x: ox, y: oy, z: oz, vx: dx / d * spd, vy: dy / d * spd, vz: dz / d * spd, dmg, hd, grav, hb: dg ? RANGED_HB * (T.hb || 1) : xb ? X.hit : BOW.hit, wname: WPN[w] ? WPN[w].name : '활',
@@ -2388,14 +2453,15 @@ function shoot(u, m) {
   if (xb && X.energy) a.energy = true;
   if (xb && X.kb) a.kb = X.kb; // v30: 무기마다 밀치기 세기 (없으면 4)
   a.mesh = a.energy ? energyMesh() : a.bullet ? bulletMesh() : !dg ? arrowMesh(u.team, xb) : T.mesh === 'pebble' ? pebbleMesh() : T.mesh === 'star' ? starMesh() : T.mesh === 'snow' ? snowMesh() : daggerMesh(u.team);
+  a.mk = a.energy ? 'e' : a.bullet ? 'b' : !dg ? (xb ? 'x' : 'a') : T.mesh === 'pebble' ? 'r' : T.mesh === 'star' ? 's' : T.mesh === 'snow' ? 'n' : 'd'; // v31: 다른 사람 화면에서 같은 모양
   if (dg && T.freeze) a.freeze = true; // v22: 얼음 눈덩이
   if (dg && T.gun) { u.recoilT = 0.12; burst(m, ox, oy, oz, '#ffe08a', 3); } // v22: 권총
   a.mesh.position.set(ox, oy, oz); m.scene.add(a.mesh); // v24: 고침 – v22에서 이 줄이 주석 안으로 들어가 화살 · 총알이 안 보였음
   m.arrows.push(a);
   u.charging = false; u.chargeT = 0; if (dg) u.daggerCd = T.cd; else u.bowCd = xb ? X.cd : BOW.cd; if (dg) u.throwT = T.anim || 0.25; if (xb) u.recoilT = gun || w === 'rifle' ? 0.3 : X.energy ? 0.06 : 0.2; if (gun) burst(m, ox, oy, oz, '#ffe08a', 6);
   u.ammo[w]--; u.shotT = 0;
-  if (xb && X.mag && u.ammo[w] > 0 && u.ammo[w] % X.mag === 0) { u.bowCd = X.reload; if (u.isPlayer && m === APP.match) toastOnce(`탄창을 다 썼어요 · ${X.reload}초 재장전`); } // v29: 에너지 권총 탄창
-  if (dg && T.mag && u.ammo[w] > 0 && u.ammo[w] % T.mag === 0) { u.daggerCd = T.reload; if (u.isPlayer && m === APP.match) toast(`탄창을 다 썼어요 · ${T.reload}초 재장전 (남은 ${u.ammo[w]}발)`); } // v24: 권총 탄창
+  if (xb && X.mag && u.ammo[w] > 0 && u.ammo[w] % X.mag === 0) { u.bowCd = X.reload; note(m, u, `탄창을 다 썼어요 · ${X.reload}초 재장전`, 1); } // v29: 에너지 권총 탄창
+  if (dg && T.mag && u.ammo[w] > 0 && u.ammo[w] % T.mag === 0) { u.daggerCd = T.reload; note(m, u, `탄창을 다 썼어요 · ${T.reload}초 재장전 (남은 ${u.ammo[w]}발)`); } // v24: 권총 탄창
   if (u.isPlayer && m === APP.match && u.ammo[w] <= 0) toast(`${w === 'sling' ? '새총 돌을' : w === 'dagger' ? '던지는 단검을' : w === 'shuriken' ? '표창을' : w === 'snowball' ? '눈덩이를' : w === 'pistol' ? '권총 총알을' : w === 'shorty' ? '쇼티 탄약을' : WPN[w].name + ' 탄약을'} 다 썼어요 · ${m.kind === 'training' ? '잠시 뒤 다시 채워져요' : '다른 무기로 싸우세요 (다음 라운드에 채워져요)'}`);
 }
 function tryHeal(u) {
@@ -2447,7 +2513,7 @@ function updateUnit(u, m, dt, it) {
       const altEdge = !!it.alt && !u.altPrev; u.altPrev = !!it.alt;
       if ((w === 'katana' || w === 'ddagger') && altEdge && u.dashT <= 0) { // v29: 카타나 반사 · 다이아몬드 단검 짧은 대시
         if (u.skillCd > 0) { if (u.isPlayer) toastOnce(`는 ${Math.ceil(u.skillCd)}초 뒤에 쓸 수 있어요`); }
-        else if (w === 'katana') { u.reflectT = KATANA.reflect; u.skillCd = KATANA.skillCd; sfxAt(m, u, 'clang'); burst(m, u.x, u.y + 1.4, u.z, '#bff8ff', 8); if (u.isPlayer && m === APP.match) toastOnce(`반사 자세 ${KATANA.reflect}초 · 날아오는 총알을 되돌려 보내요`); }
+        else if (w === 'katana') { u.reflectT = KATANA.reflect; u.skillCd = KATANA.skillCd; sfxAt(m, u, 'clang'); burst(m, u.x, u.y + 1.4, u.z, '#bff8ff', 8); note(m, u, `반사 자세 ${KATANA.reflect}초 · 날아오는 총알을 되돌려 보내요`, 1); }
         else { u.skillCd = DD_DASH.cd; u.dashT = DD_DASH.dash; u.dashA = u.face; u.dashP = 0; u.dashHit = new Set(); u.dashKind = 'ddagger'; const sp = SPEED * DD_DASH.spd; u.vx = Math.cos(u.face) * sp; u.vz = Math.sin(u.face) * sp; sfxAt(m, u, 'swing'); burst(m, u.x, u.y + 0.3, u.z, '#8ff0ff', 5); }
       }
       else if ((w === 'axe' || w === 'scythe') && altEdge && u.dashT <= 0) { // v19: 도끼 돌진 · 낫 치명타 찌르기 (우클릭, 6초마다)
@@ -2485,26 +2551,27 @@ function updateUnit(u, m, dt, it) {
       if (H.fire || H.gren) { throwMolotov(u, m, !!H.gren); if (H.cool) u.fireCd = H.cool; } // v15: 화염병 · v29: 수류탄 (15초마다)
       else if (H.armorFix) { // v20: 갑옷 재생 화석
         u.armor = u.armorMax; burst(m, u.x, u.y + 1.5, u.z, ARMORS[u.armorKind] ? ARMORS[u.armorKind].bar : '#c9d6e6', 14);
-        if (u.isPlayer || m.kind !== 'battle') floatText(m, u, 2.6, '갑옷 재생 +' + u.armorMax, '#c9e3ff', 1.2, u.isPlayer);
+        if (human(u) || m.kind !== 'battle') floatText(m, u, 2.6, '갑옷 재생 +' + u.armorMax, '#c9e3ff', 1.2, u.isPlayer);
       }
       else if (H.horn) { // 전쟁의 뿔: 나와 살아 있는 팀원 모두 이동 속도 버프
         for (const t of m.units) if (t.alive && t.team === u.team && t.kind === 'fighter') {
           if (ARMORS[t.armorKind] && ARMORS[t.armorKind].noHorn) { if (t.isPlayer) toastOnce('네더라이트 갑옷은 전쟁의 뿔 버프를 받지 못해요'); continue; } // v23
           t.hornT = H.dur;
-          if (t.isPlayer || m.kind !== 'battle' || t === u) floatText(m, t, 2.6, `속도 +${Math.round((H.buff - 1) * 100)}%`, '#ffd34d', 1.2, t === u); // v27: 수치에 맞게
+          if (human(t) || m.kind !== 'battle' || t === u) floatText(m, t, 2.6, `속도 +${Math.round((H.buff - 1) * 100)}%`, '#ffd34d', 1.2, t === u); // v27: 수치에 맞게
           burst(m, t.x, t.y + 1.2, t.z, '#ffd34d', 8);
         }
+        for (const t of m.units) if (t.remote && t.team === u.team && t !== u && t.alive) tell(m, t, ['t', `${u.name}이(가) 전쟁의 뿔을 불었어요 · ${H.dur}초 동안 이동 속도 +${Math.round((H.buff - 1) * 100)}%`]);
         if (m.player && m.player.team === u.team && m.player !== u && m.player.alive && m === APP.match) toast(`${u.name}이(가) 전쟁의 뿔을 불었어요 · ${H.dur}초 동안 이동 속도 +${Math.round((H.buff - 1) * 100)}%`);
       } else if (H.regen) { u.regen = H.heal; u.regenRate = H.heal / H.regen; u.regenShown = 0; } // 사과: 먹은 뒤 2초 동안 천천히 회복 (맞아도 안 끊김)
       else {
         const wasFull = u.hp >= u.max; // v20: 황금사과를 체력이 가득할 때 먹으면 황금 체력 25
         const h = Math.min(H.heal, u.max - u.hp); u.hp += h; u.stats.heal += h;
-        if (u.isPlayer || m.kind !== 'battle') floatText(m, u, 2.6, H.full ? '체력 가득! +' + h : '+' + h, H.gold ? '#ffd34d' : H.full ? '#ff8ac4' : '#7ff0b0', 1, true);
+        if (human(u) || m.kind !== 'battle') floatText(m, u, 2.6, H.full ? '체력 가득! +' + h : '+' + h, H.gold ? '#ffd34d' : H.full ? '#ff8ac4' : '#7ff0b0', 1, true);
         if (H.gold) { // 황금사과: 최대 체력 위에 황금 체력 20 (체력이 가득할 때 먹으면 25)
           const gd = wasFull && H.goldFull ? H.goldFull : H.gold;
           u.gold = Math.max(u.gold || 0, gd); burst(m, u.x, u.y + 1.4, u.z, '#ffd34d', 12); // v27: 쌓인 황금 체력이 더 많으면 그대로
           const nb = !hasGoldBuff(u); u.appleGold = true; // v27: 황금사과를 먹으면 이번 라운드 동안 황금 버프
-          if (u.isPlayer || m.kind !== 'battle') floatText(m, u, 3.1, '황금 체력 +' + gd + (nb ? ' · 황금 버프!' : ''), '#ffd34d', 1.2);
+          if (human(u) || m.kind !== 'battle') floatText(m, u, 3.1, '황금 체력 +' + gd + (nb ? ' · 황금 버프!' : ''), '#ffd34d', 1.2);
         }
       }
       if (!H.act) burst(m, u.x, u.y + 1.2, u.z, H.regen ? '#ff8a7a' : H.full ? '#ff8ac4' : '#7ff0b0', H.full ? 12 : 6);
@@ -2517,7 +2584,7 @@ function updateUnit(u, m, dt, it) {
     if (u.regen <= 0 || u.hp >= u.max) {
       u.regen = 0;
       const tot = Math.round(u.regenShown);
-      if (tot > 0 && (u.isPlayer || m.kind !== 'battle')) floatText(m, u, 2.6, '+' + tot, '#7ff0b0', 1, true);
+      if (tot > 0 && (human(u) || m.kind !== 'battle')) floatText(m, u, 2.6, '+' + tot, '#7ff0b0', 1, true);
     }
   }
   if (fight && hasGoldBuff(u)) { // v27: 황금 버프 – 1초마다 체력 +1, 가득하면 황금 체력 +1 (계속 쌓임)
@@ -2526,7 +2593,7 @@ function updateUnit(u, m, dt, it) {
   }
   if (u.calmT > 0 && fight) { // v27: 부활 뒤 7초 동안 안 맞으면 체력 가득
     u.calmT -= dt;
-    if (u.calmT <= 0) { u.calmT = 0; const h = u.max - u.hp; u.hp = u.max; u.stats.heal += h; burst(m, u.x, u.y + 1.3, u.z, '#ff8ac4', 14); floatText(m, u, 3.1, '기력을 회복했다!', '#ff8ac4', 1.6, u.isPlayer); if (u.isPlayer && m === APP.match) { toast('기력을 회복했다! 체력이 가득 찼어요'); sfx('heal'); } }
+    if (u.calmT <= 0) { u.calmT = 0; const h = u.max - u.hp; u.hp = u.max; u.stats.heal += h; burst(m, u.x, u.y + 1.3, u.z, '#ff8ac4', 14); floatText(m, u, 3.1, '기력을 회복했다!', '#ff8ac4', 1.6, u.isPlayer); if (u.isPlayer && m === APP.match) { toast('기력을 회복했다! 체력이 가득 찼어요'); sfx('heal'); } if (u.remote) { tell(m, u, ['t', '기력을 회복했다! 체력이 가득 찼어요']); tell(m, u, ['snd', 'heal']); } }
   }
   if (m.kind === 'training' && u.kits < healOf(u).max) { u.kitT += dt; if (u.kitT >= 3) { u.kits++; u.kitT = 0; if (u.kits >= healOf(u).max) u.fireCd = 0; } } else u.kitT = 0;
   if (u.fireCd > 0) { u.fireCd -= dt; if (u.fireCd <= 0) { u.fireCd = 0; if (healOf(u).cool && u.kits < healOf(u).max) { u.kits = healOf(u).max; if (u.isPlayer && m === APP.match) toast(WPN[u.loadout[3]].name + '을(를) 다시 쓸 수 있어요'); } } } // v15: 화염병 30초 대기 · v29: 수류탄 15초
@@ -2707,11 +2774,13 @@ function stepMatch(m, dt) {
   if (m.state !== 'victory' && m.state !== 'done') for (const u of m.units) {
     let it;
     if (u.isPlayer) it = playerIntent(u, m);
+    else if (u.remote) it = remoteIntent(u, m); // v31: 다른 사람
     else if (u.kind !== 'fighter') it = dummyIntent(u, m, dt);
     else it = aiIntent(u, m, dt);
     if (m.state !== 'fight') it.fire = false;
     if (u.kind === 'dummy' || u.kind === 'archer') { it.mx = 0; it.mz = 0; }
     updateUnit(u, m, dt, it);
+    if (u.remote) applyRemotePos(u, m, dt);
   }
   const us = m.units;
   for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
@@ -2802,7 +2871,7 @@ function ringR(m) {
   const R0 = Math.hypot(m.map.w, m.map.d) / 2 + 0.5;
   return Math.max(RING.min, R0 - (R0 - RING.min) * clamp(-m.time / RING.shrink, 0, 1));
 }
-function ringStep(m, dt) {
+function ringDraw(m, dt) { // v31: 불의 고리 모양 (다른 사람 화면에서도 씀)
   const cx = m.map.w / 2, cz = m.map.d / 2, R = ringR(m);
   if (!m.ring) {
     const g = new THREE.Group();
@@ -2817,7 +2886,11 @@ function ringStep(m, dt) {
   m.ring.position.set(cx, 0, cz); m.ring.scale.set(R, 1 + 0.06 * Math.sin(m.clock * 6), R);
   m.ring.children[0].material.opacity = 0.34 + 0.1 * Math.sin(m.clock * 9);
   m.ringFx = (m.ringFx || 0) + dt; // 고리 위 불꽃
-  if (m.ringFx > (S.gfx === 3 ? 0.25 : 0.08)) { m.ringFx = 0; const a = Math.random() * TAU; burst(m, cx + Math.cos(a) * R, 0.4 + Math.random() * 1.5, cz + Math.sin(a) * R, Math.random() < 0.5 ? '#ff6a1f' : '#ffd34d', 3); }
+  if (m.ringFx > (S.gfx === 3 ? 0.25 : 0.08)) { m.ringFx = 0; const a = Math.random() * TAU; const nf = m.net; m.net = null; burst(m, cx + Math.cos(a) * R, 0.4 + Math.random() * 1.5, cz + Math.sin(a) * R, Math.random() < 0.5 ? '#ff6a1f' : '#ffd34d', 3); m.net = nf; }
+}
+function ringStep(m, dt) {
+  ringDraw(m, dt);
+  const cx = m.map.w / 2, cz = m.map.d / 2, R = ringR(m);
   for (const u of m.units) {
     if (!u.alive) continue;
     if (Math.hypot(u.x - cx, u.z - cz) <= R) { u.ringAcc = 0; u.inRing = false; continue; }
@@ -2826,7 +2899,7 @@ function ringStep(m, dt) {
       hurt(m, u, RING.touch, null, '불의 고리', false, true, true);
       if (u.alive) { u.burnN = Math.max(u.burnN || 0, RING.burn); u.burnTick = 1; u.burnSrc = null; }
       burst(m, u.x, u.y + 1, u.z, '#ff6a1f', 8);
-      if (u.isPlayer && m === APP.match) toastOnce(`불의 고리에 닿았어요! (${RING.touch} 피해 · 몸에 불이 붙음) 가운데로 들어가세요`);
+      note(m, u, `불의 고리에 닿았어요! (${RING.touch} 피해 · 몸에 불이 붙음) 가운데로 들어가세요`, 1);
       continue;
     }
     u.ringAcc = (u.ringAcc || 0) + dt;
@@ -2834,7 +2907,7 @@ function ringStep(m, dt) {
       u.ringAcc -= RING.tick;
       hurt(m, u, RING.dps * RING.tick, null, '불의 고리', false, true, true);
       burst(m, u.x, u.y + 1, u.z, '#ff6a1f', 4);
-      if (u.isPlayer && m === APP.match) toastOnce('불의 고리 밖이에요! 가운데로 들어가세요');
+      note(m, u, '불의 고리 밖이에요! 가운데로 들어가세요', 1);
     }
   }
 }
@@ -2847,14 +2920,14 @@ function endRound(m, winner, timeout) {
     if (u.returnSlot != null) { u.slot = u.returnSlot; u.returnSlot = null; }
   }
   let txt;
-  if (m.kind === 'battle') txt = winner === 0 ? '라운드 승리' : winner === 1 ? '라운드 패배' : '무승부';
+  if (m.kind === 'battle') txt = winner < 0 ? '무승부' : winner === myT(m) ? '라운드 승리' : '라운드 패배';
   else txt = winner >= 0 ? TEAM[winner].name + ' 팀 라운드 승리' : '무승부';
   if (timeout) txt = '시간 종료 · 체력으로 판정 · ' + txt;
   if (m.score[0] >= WIN_ROUNDS || m.score[1] >= WIN_ROUNDS || m.round >= MAX_ROUNDS) {
     m.over = true; m.winner = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1; m.t = 2.8;
   }
-  m.banner = { txt, t: 2.4, col: winner < 0 ? '#e9e4d8' : TEAM[winner].light };
-  if (m === APP.match && m.kind === 'battle' && !m.over) sfx(winner === 0 ? 'rwin' : winner === 1 ? 'rlose' : 'draw2'); // v27: 라운드 결과 소리 (경기 끝은 승리 연출 때)
+  m.banner = { txt, t: 2.4, col: winner < 0 ? '#e9e4d8' : TEAM[winner].light, w: winner, to: !!timeout };
+  if (m === APP.match && m.kind === 'battle' && !m.over) sfx(winner < 0 ? 'draw2' : winner === myT(m) ? 'rwin' : 'rlose'); // v27: 라운드 결과 소리 (경기 끝은 승리 연출 때)
 }
 /* v25: 경기 끝 세리머니. 이긴 팀(무승부는 우리 팀)의 시작 지점에 줄을 세우고, 카메라가 맵 바깥에서 비춤 */
 function startVictory(m) {
@@ -2866,10 +2939,11 @@ function startVictory(m) {
   if (w >= 0) { place(win, sx, 2.2, 0, 'win'); place(lose, sx + dir * 1.8, 2.2, 1.1, 'lose'); } else place(win, sx, 2.0, 0, 'draw');
   const score = u => u.stats.k * 2 + (u.stats.a || 0) + u.stats.dmg / 120 - u.stats.d * 0.5;
   m.mvp = m.units.filter(u => u.kind === 'fighter').sort((a, b) => score(b) - score(a))[0] || null;
-  m.map.obs.forEach((o, i) => { const cx = o.shape === 'c' ? o.x : o.x + o.w / 2, cz = o.shape === 'c' ? o.z : o.z + o.l / 2, ddx = (cx - sx) * dir; if (ddx > 1 && ddx < 16 && Math.abs(cz - 20) < 9 && o.h > 1.3 && o._g) o._g.visible = false; }); // 카메라 앞을 가리는 벽은 잠깐 숨김
+  hideStageWalls(m, sx, dir);
   m.stage = { sx, dir }; m.state = 'victory'; m.t = 6; m.vt = 0; m.banner = null; APP.paused = false;
   if (m === APP.match) { const me = m.player ? m.player.team : 0; sfx(w < 0 ? 'draw2' : w === me ? 'win' : 'lose'); } // v27: 승리 팡파르 · 패배 소리
 }
+function hideStageWalls(m, sx, dir) { m.map.obs.forEach(o => { const cx = o.shape === 'c' ? o.x : o.x + o.w / 2, cz = o.shape === 'c' ? o.z : o.z + o.l / 2, ddx = (cx - sx) * dir; if (ddx > 1 && ddx < 16 && Math.abs(cz - 20) < 9 && o.h > 1.3 && o._g) o._g.visible = false; }); } // 카메라 앞을 가리는 벽은 잠깐 숨김
 function victoryPose(m) { // syncMatch 뒤에 덮어씀
   const t = m.vt;
   for (const u of m.units) {
@@ -2892,7 +2966,7 @@ function victoryCamera(m) {
 }
 function syncMatch(m, dt, cam) {
   const hideOwn = m.player && m === APP.match;
-  for (const u of m.units) { if (u.isPlayer) u.nameOnly = hideOwn; syncUnit(u, dt, u.isPlayer && hideOwn && S.view === 1); } // v16: 3인칭에서는 내 머리 위에 이름
+  for (const u of m.units) { u.noName = true; u.nameOnly = false; syncUnit(u, dt, u.isPlayer && hideOwn); } // v31: 머리 위 이름표는 로비에서만 (경기에서는 체력 막대만, 내 것은 숨김)
   for (const a of m.arrows) {
     a.mesh.position.set(a.x, a.y, a.z);
     if (a.stuckT <= 0) { _v.set(a.x + a.vx, a.y + a.vy, a.z + a.vz); a.mesh.lookAt(_v); }
@@ -3375,6 +3449,7 @@ glc.addEventListener('mousemove', e => {
 });
 glc.addEventListener('pointerdown', e => {
   if (APP.modal) return;
+  if ((e.pointerType === 'touch' || e.button === 0) && lobbyClick(e.pointerType === 'touch' ? e : (APP.locked || fpFree() ? null : e))) { e.preventDefault(); return; } // v31: 로비에서 다른 사람 클릭
   if (e.pointerType === 'touch') {
     APP.touchMode = true;
     if (touch.lookId == null) { touch.lookId = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; try { glc.setPointerCapture(e.pointerId); } catch (_) { } }
@@ -3492,7 +3567,7 @@ function drawScoreboard(c, m, y0, alpha) {
 /* v25: 경기 끝 세리머니 화면 – VICTORY / DEFEAT, 내 KDA, MVP, 점수판 */
 function drawVictoryHUD(c, m) {
   c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, VW, VH);
-  const t = m.vt || 9, w = m.winner, win = w === 0, draw = w < 0, small = VW < 640, p = m.player, s = p.stats;
+  const t = m.vt || 9, w = m.winner, win = w >= 0 && w === myT(m), draw = w < 0, small = VW < 640, p = m.player, s = p.stats;
   const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.35, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); c.fillStyle = g; c.fillRect(0, 0, VW, VH);
   const k = Math.min(1, t / 0.6), sc = 1 + (1 - k) * 1.4, big = draw ? 'DRAW' : win ? 'VICTORY' : 'DEFEAT', sub = draw ? '무승부' : win ? '승리!' : '패배';
   const col1 = draw ? '#e9e4d8' : win ? '#fff3b0' : '#ffb3ab', col2 = draw ? '#9aa4b5' : win ? '#f2b632' : '#c0392b';
@@ -3523,7 +3598,9 @@ function drawHUD(c, m, dt) {
     APP.hurtT -= dt; const g = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7);
     g.addColorStop(0, 'rgba(226,72,60,0)'); g.addColorStop(1, `rgba(226,72,60,${0.45 * APP.hurtT / 0.45})`); c.fillStyle = g; c.fillRect(0, 0, VW, VH);
   }
+  const vwMe = m.net ? (m.net.host ? 'h' : NET.myId) : 'h';
   for (const t of m.texts) {
+    if (t.vw && t.vw !== vwMe) continue; // v31: 내가 맞힌 숫자만
     const s = project(t.x, t.y, t.z); if (!s) continue;
     c.globalAlpha = clamp(t.t / 0.4, 0, 1);
     c.font = `400 ${t.big ? 30 : 20}px ${FONT_D}`; shadowText(c, t.txt, s.x, s.y, t.col, 5);
@@ -3587,7 +3664,7 @@ function drawHUD(c, m, dt) {
   if (m.kind === 'spectate') {
     c.font = `600 13px ${FONT_B}`; const y = VH - SAFE.b - 28, w = Math.min(VW - 32, 440);
     c.fillStyle = 'rgba(18,25,37,.82)'; rr(c, VW / 2 - w / 2, y - 14, w, 28, 14); c.fill();
-    c.fillStyle = '#e9e4d8'; c.fillText('AI 시범 경기 관전 중 · 다른 사람 경기 관전은 출시예정', VW / 2, y);
+    c.fillStyle = '#e9e4d8'; c.fillText(m.net ? '사람 매치 관전 중 · Esc를 누르면 로비로 가요' : 'AI 시범 경기 관전 중 · 방 안의 사람 매치도 관전할 수 있어요', VW / 2, y);
     return;
   }
   if (!p) return;
@@ -4351,7 +4428,7 @@ function drawBoardSign() {
     const x = x0 + 120 + i * 60, res = h.result === 'win' ? ['승', '#4cc38a'] : h.result === 'lose' ? ['패', '#e2483c'] : ['무', '#6b768a'];
     c.fillStyle = res[1]; rrPath(c, x, y, 50, 46, 10); c.fill(); c.fillStyle = '#ffffff'; c.font = `28px ${FONT_D}`; c.fillText(res[0], x + 25, y + 24);
   });
-  c.textAlign = 'right'; c.fillStyle = '#7d889b'; c.font = `bold 20px ${FONT_B}`; c.fillText('전체 순위 · 출시예정', W - x0, y + 23);
+  c.textAlign = 'right'; c.fillStyle = '#7d889b'; c.font = `bold 20px ${FONT_B}`; { let room = false; try { room = inRoom(); } catch (e) { } const rk = room ? Object.entries(NET.rank).sort((a, b) => b[1].w - a[1].w || b[1].k - a[1].k)[0] : null; c.fillText(room ? (rk ? `방 ${NET.code} 1등 · ${rk[0]} (${rk[1].w}승)` : `방 ${NET.code} · ${NET.members.length}명 모임`) : '방을 만들면 방 순위가 보여요', W - x0, y + 23); }
   boardTex.needsUpdate = true;
 }
 function drawCup(c, x, y) {
@@ -4471,14 +4548,15 @@ function openMatchPanel() {
   const seg = (name, items, cur) => `<div class="seg" data-k="${name}">${items.map(([v, t]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const maps = [...SEASON_KEYS.map(k => [k, SEASONS[k].name, SEASONS[k].sub, SEASONS[k].sw]), ['random', '무작위', '일곱 맵 중 하나', 'conic-gradient(#f4a6c4 0 14.3%,#36b6c6 0 28.6%,#e5682c 0 42.9%,#8fc3ec 0 57.1%,#e6c88a 0 71.4%,#8f949b 0 85.7%,#0b1026 0)']];
   const rnd = S.mode === 'random', evm = S.mode === 'event';
-  openModal(head('대전 게시판', 'AI와 겨루는 대전을 열어요. 사람 매치는 준비 중이에요.') + `
+  const hum = S.mode === 'human';
+  openModal(head('대전 게시판', hum ? '방 사람들과 겨뤄요. 팀을 짜고, 이벤트 모드와 맵을 골라 대결을 신청해요.' : 'AI와 겨루는 대전이나, 방 사람들과 겨루는 사람 매치를 열어요.') + `
     <div class="modes">
       <button class="mode ${!rnd && !evm ? 'on' : ''}" data-mode="ai"><b>AI 대전</b><small>난이도와 맵을 직접 골라요</small></button>
       <button class="mode ${rnd ? 'on' : ''}" data-mode="random"><b>AI 랜덤 매치</b><small>인원만 고르면 난이도와 맵은 무작위</small></button>
-      <button class="mode soon" data-online="1"><b>사람 매치</b><small>다른 사람과 겨뤄요 · 방 만들기 시험</small><span class="tag">임시</span></button>
+      <button class="mode ${hum ? 'on' : ''}" data-mode="human"><b>사람 매치</b><small>방 사람들과 겨뤄요 · 팀 · 이벤트 · 관전</small><span class="tag gold">열림</span></button>
       <button class="mode ${evm ? 'on' : ''}" data-mode="event"><b>이벤트 모드</b><small>특별 규칙 · 난이도와 맵은 무작위</small><span class="tag gold">새로 추가</span></button>
     </div>
-    <div class="sec"><h3>인원</h3>${seg('size', [[1, '1 vs 1'], [2, '2 vs 2'], [3, '3 vs 3']], S.size)}
+    ${hum ? humanSecHtml() : `<div class="sec"><h3>인원</h3>${seg('size', [[1, '1 vs 1'], [2, '2 vs 2'], [3, '3 vs 3']], S.size)}
       <p class="hint">${S.size > 1 ? `내 팀에 아군 봇 ${S.size - 1}명이 함께해요.` : '혼자서 적 봇 1명과 겨뤄요.'} 상대 팀을 모두 쓰러뜨리면 라운드 승리, ${WIN_ROUNDS}판을 먼저 이기면 경기 승리예요.</p></div>
     ${evm ? `<div class="sec"><h3>이벤트 고르기</h3><div class="evlist">${Object.keys(EVENTS).map(k => `<button class="evc ${S.event === k ? 'on' : ''}" data-ev="${k}" style="--ec:${EVENTS[k].col}"><b>${EVENTS[k].name} 모드</b><small>${EVENTS[k].sub}</small><p>${EVENTS[k].desc}</p></button>`).join('')}</div>
       <p class="hint">AI 랜덤 매치처럼 난이도와 맵은 시작할 때 무작위로 정해져요. 규칙에 안 맞는 칸은 자동으로 바뀌거나 잠겨요.</p></div>`
@@ -4487,7 +4565,13 @@ function openMatchPanel() {
     <div class="sec"><h3>맵</h3><div class="maps" data-k="map">${maps.map(([k, n, sub, sw]) => `<button class="mapc ${S.map === k ? 'on' : ''}" data-v="${k}"><span class="sw" style="background:${sw}"></span><b>${n}</b><small>${sub}</small></button>`).join('')}</div><p class="hint">${mapHint(S.map)}</p></div>`}
     <div class="sec"><h3>로드아웃 · 쓸 것을 골라요</h3><div class="lolist" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${loadoutList(S.loIdx, -1)}</div>
       <p class="hint">무기와 갑옷은 로드아웃 보관함에서 고쳐요. 경기 중에도 ${kl('loadout')} 키로 바꿀 수 있어요.</p><div class="row2" style="margin-top:8px"><button id="mpEdit">로드아웃 고치기</button></div></div>
-    <button class="primary" id="startBtn">${evm ? EVENTS[S.event].name + ' 모드 시작' : rnd ? '랜덤 매치 시작' : '대전 시작'}</button>`);
+    <button class="primary" id="startBtn">${evm ? EVENTS[S.event].name + ' 모드 시작' : rnd ? '랜덤 매치 시작' : '대전 시작'}</button>`}`, { kind: 'match' });
+  if (hum) {
+    const re = () => { const sc = panel0().scrollTop; APP.onClose = null; openMatchPanel(); panel0().scrollTop = sc; };
+    bindHuman(panel0(), re);
+    panel0().querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { S.mode = b.dataset.mode; saveSettings(); APP.onClose = null; openMatchPanel(); }));
+    return;
+  }
   panel0().querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => { S.event = b.dataset.ev; saveSettings(); const sc = panel0().scrollTop; openMatchPanel(); panel0().scrollTop = sc; }));
   const panel = $('#panel');
   panel.querySelectorAll('.lorowbtn').forEach(b => b.addEventListener('click', () => { S.loIdx = +b.dataset.li; saveSettings(); drawLockers(); const sc = panel.scrollTop; openMatchPanel(); $('#panel').scrollTop = sc; }));
@@ -4498,9 +4582,7 @@ function openMatchPanel() {
     if (k === 'map') S.map = v; else S[k] = +v;
     saveSettings(); const sc = panel.scrollTop; openMatchPanel(); $('#panel').scrollTop = sc;
   }));
-  panel.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { S.mode = b.dataset.mode; saveSettings(); openMatchPanel(); }));
-  panel.querySelectorAll('[data-soon]').forEach(b => b.addEventListener('click', () => toast(b.dataset.soon + '는 출시예정이에요')));
-  panel.querySelectorAll('[data-online]').forEach(b => b.addEventListener('click', () => openOnlinePanel())); // v28: 사람 매치 (임시)
+  panel.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { S.mode = b.dataset.mode; saveSettings(); APP.onClose = null; openMatchPanel(); }));
   $('#startBtn').addEventListener('click', () => startBattle());
 }
 /* 로드아웃 4개 목록 (사진처럼 번호 + 무기 4개 + 갑옷 아이콘). 파란 칸이 지금 고른 것 */
@@ -4535,7 +4617,7 @@ function matchPoint(m) {
   if (!a && !b) return '';
   if (a && b) return '매치 포인트 · 이번 라운드로 끝나요';
   const t = a ? 0 : 1;
-  return '매치 포인트 · ' + (m.kind === 'battle' ? (t === 0 ? '우리 팀' : '상대 팀') : TEAM[t].name + ' 팀');
+  return '매치 포인트 · ' + (m.kind === 'battle' ? (t === myT(m) ? '우리 팀' : '상대 팀') : TEAM[t].name + ' 팀');
 }
 function evPreview(lo, ev) { // 이벤트 규칙을 적용했을 때 실제로 쓰는 무기
   const E = EVENTS[ev], w = lo.w.slice(); if (!E) return w;
@@ -4548,7 +4630,7 @@ function quickLoadout(i) {
   if (EVENTS[p.ev] && EVENTS[p.ev].random) { toastOnce('랜덤 무기 모드에서는 로드아웃을 바꿀 수 없어요'); return; } // v21
   S.loIdx = i; saveSettings(); drawLockers();
   const cur = copyLo(curLo()); if (APP.lastCfg) APP.lastCfg.loadout = copyLo(cur);
-  applyLoadout(p, cur); p.ammo = fullAmmo(p.loadout); p.kits = healOf(p).max; m.pendingLoadout = null;
+  applyLoadout(p, cur); p.ammo = fullAmmo(p.loadout); p.kits = healOf(p).max; m.pendingLoadout = null; netLoChanged(m);
   toast(`로드아웃 ${i + 1}: ${loText(p.loadout)} · ${ARMORS[p.armorKind].name}`);
 }
 function drawQuickLoadouts(c, m, p, y, small) {
@@ -4598,6 +4680,7 @@ function openLoadoutPanel() {
       if (now) { applyLoadout(p, cur); m.pendingLoadout = null; }
       else if (sameLoadout(cur, { w: p.loadout, a: p.armorKind })) m.pendingLoadout = null;
       else m.pendingLoadout = cur;
+      netLoChanged(m);
     }
     if (msg) toast(msg);
     const st = $('#panel').scrollTop; APP.onClose = null; openLoadoutPanel(); $('#panel').scrollTop = st;
@@ -4705,114 +4788,895 @@ function openSettings() {
   });
   $('#sDone').addEventListener('click', () => { closeModal(); if (inMatch) requestLock(); });
 }
-function openFriendPanel() {
-  openModal(head('친구 초대', '친구와 로비에 함께 모이고, 같은 팀으로 대전하는 기능이에요.') + `
-    <div class="soonbox"><span class="tag">출시예정</span><br>지금은 AI와 겨룰 수 있어요. 친구 초대가 나오면 초대 링크를 보내서 친구를 내 로비로 부르고, 같은 팀이나 상대 팀으로 함께 할 수 있어요.</div>
-    <div class="sec"><h3>초대 링크</h3><div class="row2" style="margin-top:0"><input class="inp" value="출시예정이에요" disabled aria-label="초대 링크" style="flex:2 1 200px;opacity:.6"><button disabled style="opacity:.55;cursor:not-allowed">링크 복사</button></div></div>
-    <div class="sec"><h3>내 친구</h3><div class="soonbox">아직 친구가 없어요.</div></div>`);
+function openFriendPanel() { // v31: 친구 초대 = 방 (함께 모이는 로비)
+  openModal(head('친구 · 방', '방을 만들어 초대 링크를 보내면 친구가 같은 로비에 모여요. 로비에서 친구를 클릭하면 대결을 신청해요.') + roomSecHtml() +
+    (inRoom() ? `<div class="sec"><h3>방 사람들</h3>${memberRows(false)}</div><div class="sec"><h3>지금 하는 사람 매치 · 관전</h3>${liveHtml()}</div>
+    <div class="row2"><button id="frTeam">팀 짜서 대결 신청 (대전 게시판)</button></div>` : ''), { kind: 'friend' });
+  const root = $('#panel'); bindRoom(root); bindLive(root);
+  const t = $('#frTeam'); if (t) t.addEventListener('click', () => { S.mode = 'human'; saveSettings(); APP.onClose = null; closeModal(); openMatchPanel(); });
 }
 function openBoardPanel() {
   const r = S.records, rate = r.played ? Math.round(r.win / r.played * 100) + '%' : '-';
   const tiles = [['경기', r.played], ['승리', r.win], ['패배', r.lose], ['승률', rate], ['처치', r.kills], ['준 피해', r.dmg]].map(([k, v]) => `<div class="tile"><small>${k}</small><b>${v}</b></div>`).join('');
   const rows = DIFF.map((d, di) => `<tr><td class="l">${d.name}</td>${[1, 2, 3].map(sz => { const t = r.table[di + '-' + sz]; return `<td>${t ? `${t.w}승 / ${t.p}판` : '-'}</td>`; }).join('')}</tr>`).join('');
-  const hist = r.history.length ? r.history.map(h => `<tr><td class="l">${esc(h.when)}</td><td>${h.event && EVENTS[h.event] ? EVENTS[h.event].name + ' 이벤트' : h.random ? '랜덤' : 'AI 대전'}</td><td>${h.size}vs${h.size}</td><td>${SEASONS[h.season] ? SEASONS[h.season].name : ''}</td><td>${DIFF[h.diff] ? DIFF[h.diff].name : ''}</td><td class="${h.result === 'win' ? 'win' : h.result === 'lose' ? 'lose' : ''}">${h.result === 'win' ? '승리' : h.result === 'lose' ? '패배' : '무승부'}</td><td>${h.score}</td><td>${h.k} / ${h.d}</td></tr>`).join('')
+  const hist = r.history.length ? r.history.map(h => `<tr><td class="l">${esc(h.when)}</td><td>${h.human ? '사람 매치' : h.event && EVENTS[h.event] ? EVENTS[h.event].name + ' 이벤트' : h.random ? '랜덤' : 'AI 대전'}</td><td>${h.size}vs${h.size}</td><td>${SEASONS[h.season] ? SEASONS[h.season].name : ''}</td><td>${DIFF[h.diff] ? DIFF[h.diff].name : ''}</td><td class="${h.result === 'win' ? 'win' : h.result === 'lose' ? 'lose' : ''}">${h.result === 'win' ? '승리' : h.result === 'lose' ? '패배' : '무승부'}</td><td>${h.score}</td><td>${h.k} / ${h.d}</td></tr>`).join('')
     : `<tr><td colspan="8" class="l" style="color:var(--mute)">아직 경기 기록이 없어요. 대전 게시판에서 첫 경기를 시작해 보세요.</td></tr>`;
-  openModal(head('리더보드', `${esc(S.nick)}님의 AI 대전 기록이에요. 이 기록은 지금 쓰는 브라우저에만 저장돼요.`) + `
+  openModal(head('리더보드', `${esc(S.nick)}님의 대전 기록이에요. 이 기록은 지금 쓰는 브라우저에만 저장돼요.`) + `
     <div class="tiles">${tiles}</div>
     <div class="sec"><h3>난이도별 승리</h3><div class="tbl"><table><thead><tr><th class="l">난이도</th><th>1 vs 1</th><th>2 vs 2</th><th>3 vs 3</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     <div class="sec"><h3>최근 경기</h3><div class="tbl"><table><thead><tr><th class="l">날짜</th><th>모드</th><th>인원</th><th>맵</th><th>난이도</th><th>결과</th><th>점수</th><th>처치 / 쓰러짐</th></tr></thead><tbody>${hist}</tbody></table></div></div>
-    <div class="sec"><h3>전체 순위</h3><div class="soonbox"><span class="tag">출시예정</span><br>배포한 링크로 여러 사람이 함께 하면, 모두의 기록을 모아 순위를 보여 줄 거예요.</div></div>`);
+    <div class="sec"><h3>방 순위${inRoom() ? ' · 방 ' + esc(NET.code) : ''}</h3>${roomRankHtml()}${inRoom() ? '' : '<div class="row2"><button class="go" id="bdRoom">방 만들기 · 들어가기</button></div>'}</div>`);
+  const br = $('#bdRoom'); if (br) br.addEventListener('click', () => { APP.onClose = null; closeModal(); openFriendPanel(); });
 }
-/* ================= v28: 사람 매치(온라인) – 임시 코드 =================
-   진짜 온라인 대전은 나중에 서버와 함께 만들 예정. 지금은 그 틀만 만들어 둠.
-   - 전송 방식 NET.mode
-     'local': 서버 없이 같은 브라우저의 다른 탭끼리 BroadcastChannel로 방 만들기 · 참가 · 채팅을 시험 (지금 기본)
-     'ws'   : NET_CONFIG.url(wss://…)의 WebSocket 서버에 연결. 서버를 만들면 여기에 주소를 넣음.
-              claude.ai 아티팩트 주소에서는 바깥 서버 연결이 막혀 있어서, 다른 곳(예: GitHub Pages)에 배포한 주소에서만 됨
-   - 메시지 (JSON 한 줄): { t: 종류, room: 방 코드, from: { id, nick }, d: 내용, v: 버전 }
-     hello(방에 들어옴) · roster(이미 있던 사람이 자기 정보 알려 줌) · bye(나감) · ping(살아 있음, 2초마다) · chat(채팅)
-     ready(준비 · 로드아웃) · start(방장이 경기 시작: 맵 · 시드 · 팀) · input(내 입력, 매 프레임) · snap(방장이 보내는 전체 상태) · hit(맞힘 신고)
-     → 아직 쓰는 곳: hello · roster · bye · ping · chat · ready. 나머지(start · input · snap · hit)는 경기 동기화를 만들 때 쓸 이름만 정해 둠
-   - 경기 동기화를 붙일 곳: startBattle(cfg)에 cfg.online = true를 넘기고, stepMatch에서 다른 사람 유닛의 입력(it)을 NET에서 받은 input으로 바꾸면 됨 (지금 AI 유닛 자리) */
-const NET_CONFIG = { url: '', /* 예: 'wss://내서버주소/buj' – 아직 서버 없음 */ ver: 28, maxPlayers: 6 };
-const NET = {
-  id: Math.random().toString(36).slice(2, 10), mode: 'off', room: null, host: false, ready: false, peers: new Map(), chat: [], ch: null, ws: null, hb: null, handlers: {},
-  on(t, fn) { (this.handlers[t] || (this.handlers[t] = [])).push(fn); },
-  emit(t, msg) { for (const fn of this.handlers[t] || []) { try { fn(msg); } catch (e) { console.error(e); } } },
-  me() { return { id: this.id, nick: S.nick, host: this.host, ready: this.ready, lo: copyLo(curLo()) }; },
-  connect() {
-    if (this.mode !== 'off') return true;
-    if (NET_CONFIG.url && 'WebSocket' in window) {
-      try {
-        this.ws = new WebSocket(NET_CONFIG.url); this.mode = 'ws';
-        this.ws.onmessage = e => { try { this.recv(JSON.parse(e.data)); } catch (er) { } };
-        this.ws.onclose = () => { this.mode = 'off'; this.ws = null; this.peers.clear(); this.emit('change'); };
-        this.ws.onopen = () => { if (this.room) this.send('hello', this.me()); };
-        return true;
-      } catch (e) { this.ws = null; this.mode = 'off'; }
-    }
-    if ('BroadcastChannel' in window) {
-      try { this.ch = new BroadcastChannel('buj-net-v1'); this.ch.onmessage = e => this.recv(e.data); this.mode = 'local'; return true; } catch (e) { this.ch = null; }
-    }
-    return false;
-  },
-  send(t, d) {
-    const msg = { t, room: this.room, from: { id: this.id, nick: S.nick }, d, v: NET_CONFIG.ver };
-    try { if (this.mode === 'ws' && this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); else if (this.mode === 'local' && this.ch) this.ch.postMessage(msg); } catch (e) { }
-  },
-  recv(msg) {
-    if (!msg || !msg.from || msg.from.id === this.id || !this.room || msg.room !== this.room) return;
-    const p = this.peers.get(msg.from.id) || { id: msg.from.id };
-    if (msg.t === 'bye') { this.peers.delete(msg.from.id); this.emit('change'); return; }
-    Object.assign(p, msg.d && typeof msg.d === 'object' && msg.t !== 'chat' ? msg.d : {}, { nick: String(msg.from.nick || '?').slice(0, 12), seen: performance.now() });
-    const isNew = !this.peers.has(p.id); this.peers.set(p.id, p);
-    if (msg.t === 'hello') this.send('roster', this.me()); // 새로 온 사람에게 내 정보 알려 줌
-    if (msg.t === 'chat') { this.chat.push({ nick: p.nick, txt: String(msg.d || '').slice(0, 80) }); if (this.chat.length > 30) this.chat.shift(); }
-    this.emit(msg.t, msg); if (isNew || msg.t === 'chat' || msg.t === 'ready') this.emit('change');
-  },
-  join(code, host) {
-    if (!this.connect()) { toast('이 브라우저에서는 연결 시험을 할 수 없어요'); return false; }
-    this.leave(true); this.room = code; this.host = !!host; this.ready = false; this.peers.clear(); this.chat = [];
-    this.send('hello', this.me());
-    clearInterval(this.hb); this.hb = setInterval(() => { // 2초마다 살아 있다고 알리고, 6초 동안 소식 없는 사람은 뺌
-      this.send('ping', this.me()); const now = performance.now(); let ch = false;
-      for (const [id, p] of this.peers) if (now - p.seen > 6000) { this.peers.delete(id); ch = true; }
-      if (ch) this.emit('change');
-    }, 2000);
-    this.emit('change'); return true;
-  },
-  createRoom() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += A[Math.floor(Math.random() * A.length)]; return this.join(c, true) ? c : null; },
-  leave(quiet) { if (this.room) this.send('bye', null); this.room = null; this.host = false; this.ready = false; this.peers.clear(); clearInterval(this.hb); this.hb = null; if (!quiet) this.emit('change'); }
-};
-addEventListener('beforeunload', () => NET.leave(true));
-NET.on('change', () => { if (APP.modal && APP.modalKind === 'online') openOnlinePanel(true); });
-function openOnlinePanel(keep) {
-  const sc = keep && $('#panel') ? $('#panel').scrollTop : 0, draft = keep && $('#netChat') ? $('#netChat').value : '';
-  const inRoom = !!NET.room, list = [NET.me(), ...NET.peers.values()];
-  const modeTxt = NET_CONFIG.url ? '서버 연결 (WebSocket)' : '서버 없음 · 같은 브라우저의 다른 탭끼리만 시험 연결';
-  openModal(head('사람 매치 <span class="tag">임시 · 준비 중</span>', '다른 사람과 겨루는 온라인 대전을 준비하고 있어요. 지금은 방 만들기 · 참가 · 채팅만 시험할 수 있어요.') + `
-    <div class="soonbox" style="text-align:left"><b>연결 방식:</b> ${modeTxt}<br>이 탭에서 방을 만들고, 같은 브라우저에서 이 게임을 탭 하나 더 열어 방 코드로 참가해 보세요. 진짜 온라인(다른 컴퓨터끼리)은 서버를 만든 뒤에 열려요.</div>
-    ${inRoom ? `
-    <div class="sec"><h3>방 코드</h3><div class="row2" style="margin-top:0;align-items:center"><b style="font:400 30px ${FONT_D};letter-spacing:4px;color:#f2b632">${esc(NET.room)}</b><button id="netCopy">코드 복사</button><button id="netLeave">방 나가기</button></div></div>
-    <div class="sec"><h3>참가한 사람 ${list.length} / ${NET_CONFIG.maxPlayers}</h3><div class="lolist" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${list.map(p => `<div class="deck" style="--dc:${p.host ? '#f2b632' : '#3b78e6'};cursor:default"><span class="dtop"><b>${esc(p.nick || '?')}${p.id === NET.id ? ' (나)' : ''}</b><span class="dtag">${p.host ? '방장' : p.ready ? '준비 완료' : '기다리는 중'}</span></span><small class="dw">${p.lo && p.lo.w ? esc(validLoadout(p.lo).w.map(w => WPN[w].name).join(' · ')) + ' · ' + esc(ARMORS[validLoadout(p.lo).a].name) : ''}</small></div>`).join('')}</div></div>
-    <div class="sec"><h3>채팅</h3><div class="soonbox" style="text-align:left;max-height:140px;overflow:auto">${NET.chat.length ? NET.chat.map(c => `<div><b>${esc(c.nick)}</b> ${esc(c.txt)}</div>`).join('') : '<span style="color:var(--mute)">아직 채팅이 없어요</span>'}</div>
-      <div class="row2"><input class="inp" id="netChat" maxlength="80" placeholder="메시지" style="flex:2 1 200px"><button id="netSend">보내기</button></div></div>
-    <div class="row2"><button id="netReady">${NET.ready ? '준비 취소' : '준비'}</button><button class="go" id="netStart" disabled style="opacity:.55;cursor:not-allowed">대전 시작 (준비 중)</button></div>`
-    : `
-    <div class="sec"><h3>방 만들기</h3><div class="row2" style="margin-top:0"><button class="go" id="netCreate">새 방 만들기</button></div></div>
-    <div class="sec"><h3>방 참가</h3><div class="row2" style="margin-top:0"><input class="inp" id="netCode" maxlength="5" placeholder="방 코드 5글자" style="flex:2 1 160px;text-transform:uppercase"><button id="netJoin">참가</button></div></div>`}`, { kind: 'online' });
-  const on = (id, f) => { const b = $('#' + id); if (b) b.addEventListener('click', f); };
-  on('netCreate', () => { const c = NET.createRoom(); if (c) toast('방을 만들었어요 · 코드 ' + c); });
-  on('netJoin', () => { const c = ($('#netCode').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 5) { toast('방 코드 5글자를 넣어 주세요'); return; } if (NET.join(c, false)) toast('방 ' + c + '에 들어왔어요 · 같은 방의 사람이 보이려면 잠깐 기다려요'); });
-  on('netLeave', () => NET.leave());
-  on('netCopy', () => { try { navigator.clipboard.writeText(NET.room).then(() => toast('방 코드를 복사했어요'), () => toast('복사하지 못했어요 · 코드를 직접 알려 주세요')); } catch (e) { toast('복사하지 못했어요'); } });
-  on('netReady', () => { NET.ready = !NET.ready; NET.send('ready', NET.me()); openOnlinePanel(true); });
-  const sendChat = () => { const i = $('#netChat'), t = (i.value || '').trim(); if (!t) return; NET.send('chat', t.slice(0, 80)); NET.chat.push({ nick: S.nick + ' (나)', txt: t.slice(0, 80) }); i.value = ''; openOnlinePanel(true); };
-  on('netSend', sendChat); const ci = $('#netChat'); if (ci) { ci.value = draft; ci.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sendChat(); } }); }
-  on('netStart', () => toast('사람끼리 대전은 아직 준비 중이에요'));
-  if ($('#panel')) $('#panel').scrollTop = sc;
+/* ================= v31: 사람 매치 · 함께 쓰는 로비 (온라인) =================
+   방 = 함께 모이는 로비. 방장(host) 브라우저가 방 사람 목록 · 위치를 모아서 나눠 주고, 다른 사람(guest)은 방장과 연결돼요.
+   - 로비 · 훈련장: 같은 방 사람들이 서로 보이고 (로비에서는 머리 위에 이름), 1초에 10번 위치를 주고받아요.
+   - 대결: 로비에서 다른 사람을 클릭하거나 대전 게시판에서 신청 → 받은 사람이 수락하면, 신청한 사람 브라우저가 경기를 계산하고
+     수락한 사람과 바로(직접) 연결해요. 팀은 마음대로 (1 vs 1 · 2 vs 1 · 2 vs 2 …), 빈 자리는 AI 봇으로 채울 수 있고 이벤트 모드도 돼요.
+   - 관전: 방 안에서 사람끼리 하는 경기를 관전 TV · 대전 게시판 · 친구 칸에서 골라 볼 수 있어요.
+   PeerJS(WebRTC)로 브라우저끼리 바로 연결돼요. 방 코드 = PeerJS 아이디 뒷부분. */
+const NET = { role: null, peer: null, code: '', conns: {}, up: null, members: [], status: '', myId: 'host', rank: {}, lastMe: '',
+  pos: {}, ghosts: new Map(), sendT: 0, psT: 0, inv: null, ask: null, hover: null, ml: null, mlFor: null, okFrom: null };
+const PEER_PRE = 'bujok-v31-';
+const human = u => !!u && (u.isPlayer || !!u.remote || !!u.human);
+const r2 = v => Math.round(v * 100) / 100;
+const inRoom = () => NET.role === 'host' || NET.role === 'guest';
+const myT = m => (m && m.player ? m.player.team : 0);
+const peerIdOf = id => id === 'host' ? PEER_PRE + NET.code : id;
+const memberIdOf = pid => pid === PEER_PRE + NET.code ? 'host' : pid;
+const memberOf = id => NET.members.find(x => x.id === id);
+function loadPeer() {
+  const srcs = ['https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];
+  return new Promise((res, rej) => {
+    if (window.Peer) return res();
+    const next = i => {
+      if (i >= srcs.length) return rej(new Error('no peer'));
+      const s = document.createElement('script'); s.src = srcs[i];
+      s.onload = () => window.Peer ? res() : next(i + 1); s.onerror = () => next(i + 1); document.head.appendChild(s);
+    };
+    next(0);
+  });
 }
-function openSoonPanel(title, text) { openModal(head(title, '') + `<div class="soonbox"><span class="tag">출시예정</span><br>${text}</div>`); }
+function roomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
+function inviteLink() { return location.origin + location.pathname + '?room=' + NET.code; }
+function netMe() { return { name: S.nick, look: S.look, lo: copyLo(curLo()) }; }
+const safeName = (v, d) => nameProblem(v) ? d : String(v).trim().slice(0, 10);
+function netSend(msg) { const c = NET.up; if (c && c.open) try { c.send(msg); } catch (e) { } }
+function hostSend(id, msg) { const c = NET.conns[id]; if (c && c.open) try { c.send(msg); } catch (e) { } }
+function hostBroadcast(msg, except) { for (const id in NET.conns) if (id !== except) hostSend(id, msg); }
+function relay(to, d) { // 방 안의 다른 사람에게 (방장을 거쳐) 보냄
+  if (NET.role === 'host') { if (to === 'host') netRel('host', d); else hostSend(to, { t: 'rel', from: 'host', d }); }
+  else if (NET.role === 'guest') netSend({ t: 'rel', to, d });
+}
+function peerOpts(meta) { return { reliable: true, serialization: 'json', metadata: meta }; }
+function onPeerConn(c) { // 다른 사람이 나에게 바로 연결 (경기 · 관전)
+  const md = c.metadata || {};
+  if (md.mid) { netMatchIncoming(c, md); return; }
+  if (NET.role === 'host') netHostConn(c); else try { c.close(); } catch (e) { }
+}
+
+/* ---------- 방 만들기 · 들어가기 · 나가기 ---------- */
+async function netCreate() {
+  if (NET.role) return;
+  NET.role = 'opening'; NET.status = '방을 만드는 중이에요…'; refreshNetUI();
+  try { await loadPeer(); } catch (e) { NET.role = null; NET.status = ''; toast('연결 도구를 불러오지 못했어요 · 인터넷 연결을 확인해 주세요'); refreshNetUI(); return; }
+  const tryOpen = left => {
+    const code = roomCode(), peer = new Peer(PEER_PRE + code);
+    NET.peer = peer;
+    peer.on('open', () => {
+      if (NET.peer !== peer) return;
+      Object.assign(NET, { role: 'host', code, myId: 'host', status: '', rank: {}, conns: {}, pos: {} });
+      NET.members = [Object.assign({ id: 'host', host: true }, netMe())];
+      toast('방을 만들었어요 · 코드 ' + code + ' · 친구에게 초대 링크를 보내세요'); netRoomSync();
+    });
+    peer.on('connection', onPeerConn);
+    peer.on('disconnected', () => { if (NET.peer === peer && NET.role === 'host') try { peer.reconnect(); } catch (e) { } });
+    peer.on('error', err => {
+      if (NET.peer !== peer) return;
+      if (NET.role === 'opening') {
+        try { peer.destroy(); } catch (e) { }
+        if (err.type === 'unavailable-id' && left > 0) { tryOpen(left - 1); return; }
+        NET.role = null; NET.peer = null; NET.status = ''; toast('방을 만들지 못했어요 · 잠시 뒤 다시 해 보세요 (' + err.type + ')'); refreshNetUI();
+      } else netPeerErr(err);
+    });
+  };
+  tryOpen(3);
+}
+function netPeerErr(err) {
+  if (err && err.type === 'peer-unavailable') { const m = APP.match; if (NET.watching && m && m.net && m.net.guest && !m.player) { goLobby(); toast('그 경기가 끝났어요'); } }
+  console.warn('peer', err && err.type);
+}
+async function netJoin(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4) { toast('방 코드 5글자를 적어 주세요'); return; }
+  if (NET.role) netLeave(true);
+  NET.role = 'joining'; NET.code = code; NET.status = '방 ' + code + '에 들어가는 중이에요…'; refreshNetUI();
+  try { await loadPeer(); } catch (e) { NET.role = null; NET.status = ''; toast('연결 도구를 불러오지 못했어요 · 인터넷 연결을 확인해 주세요'); refreshNetUI(); return; }
+  if (NET.role !== 'joining' || NET.code !== code) return;
+  const peer = new Peer(); NET.peer = peer; let opened = false;
+  const fail = msg => { if (NET.peer !== peer) return; netLeave(true); toast(msg); };
+  const tm = setTimeout(() => { if (!opened) fail('방을 찾지 못했어요 · 코드를 확인하거나 방장에게 다시 물어보세요'); }, 15000);
+  peer.on('connection', onPeerConn);
+  peer.on('open', id => {
+    if (NET.peer !== peer) return;
+    NET.myId = id;
+    const c = peer.connect(PEER_PRE + code, peerOpts({ room: 1 })); NET.up = c;
+    c.on('open', () => {
+      if (NET.peer !== peer) return;
+      opened = true; clearTimeout(tm); NET.role = 'guest'; NET.status = '';
+      NET.lastMe = JSON.stringify(netMe()); c.send(Object.assign({ t: 'hello' }, netMe()));
+      toast('방 ' + code + '에 들어왔어요 · 로비에서 다른 사람을 클릭하면 대결을 신청해요'); refreshNetUI();
+    });
+    c.on('data', d => { if (NET.up === c) netGuestMsg(d); });
+    c.on('close', () => { if (NET.up !== c) return; const was = NET.role === 'guest'; netLeave(true); if (was) toast('방과 연결이 끊어졌어요'); });
+  });
+  peer.on('error', err => {
+    if (!opened) { if (err.type === 'peer-unavailable') fail('그 코드의 방이 없어요 · 코드를 다시 확인해 주세요'); else fail('연결하지 못했어요 (' + err.type + ')'); }
+    else netPeerErr(err);
+  });
+}
+function netLeave(silent) {
+  if (APP.scene === 'match' && APP.match && APP.match.net) goLobby();
+  if (NET.role === 'host') hostBroadcast({ t: 'bye' });
+  else if (NET.role === 'guest') netSend({ t: 'quit' });
+  if (NET.ask) netAskClose(false);
+  if (NET.inv) { clearTimeout(NET.inv.tm); NET.inv = null; }
+  const peer = NET.peer;
+  for (const g of NET.ghosts.values()) ghostDrop(g);
+  Object.assign(NET, { role: null, peer: null, code: '', conns: {}, up: null, members: [], status: '', rank: {}, pos: {}, ghosts: new Map(), myId: 'host', hover: null, ml: null, mlFor: null, okFrom: null });
+  if (peer) setTimeout(() => { try { peer.destroy(); } catch (e) { } }, 300);
+  if (!silent) toast('방에서 나왔어요');
+  refreshNetUI(); drawBoardSign();
+}
+function netAutoJoin() {
+  let q = null; try { q = new URLSearchParams(location.search).get('room'); } catch (e) { }
+  if (!q) return false;
+  try { history.replaceState(null, '', location.pathname); } catch (e) { }
+  netJoin(q);
+  return true;
+}
+function netProfileChanged() {
+  if (NET.role === 'host' && NET.members[0]) { Object.assign(NET.members[0], netMe()); netRoomSync(); }
+  else if (NET.role === 'guest') { const s = JSON.stringify(netMe()); if (s !== NET.lastMe) { NET.lastMe = s; netSend(Object.assign({ t: 'me' }, netMe())); } }
+}
+
+/* ---------- 방장 ---------- */
+function netHostConn(c) {
+  c.on('open', () => { NET.conns[c.peer] = c; });
+  c.on('data', d => netHostMsg(c, d));
+  c.on('close', () => netHostDrop(c.peer));
+  c.on('error', () => netHostDrop(c.peer));
+}
+function netHostMsg(c, d) {
+  if (!d || typeof d !== 'object' || NET.role !== 'host') return;
+  const id = c.peer; NET.conns[id] = c;
+  let mem = memberOf(id);
+  if (d.t === 'hello') {
+    const nm = safeName(d.name, '손님');
+    if (!mem) {
+      if (NET.members.length >= 8) { try { c.send({ t: 'full' }); } catch (e) { } setTimeout(() => c.close(), 400); return; }
+      mem = { id }; NET.members.push(mem);
+      toast(nm + '님이 방에 들어왔어요');
+    }
+    Object.assign(mem, { name: nm, look: validLook(d.look), lo: validLoadout(d.lo) });
+    netRoomSync(); return;
+  }
+  if (!mem) return;
+  if (d.t === 'me') { Object.assign(mem, { name: safeName(d.name, mem.name), look: validLook(d.look), lo: validLoadout(d.lo) }); netRoomSync(); }
+  else if (d.t === 'p') { if (d.p && typeof d.p === 'object') NET.pos[id] = d.p; }
+  else if (d.t === 'rel') { if (d.to === 'host') netRel(id, d.d); else if (memberOf(d.to)) hostSend(d.to, { t: 'rel', from: id, d: d.d }); }
+  else if (d.t === 'gf') hostBroadcast({ t: 'gf', from: id, a: d.a }, id), ghostShots(id, d.a);
+  else if (d.t === 'res') netRankAdd(d.list);
+  else if (d.t === 'quit') { try { c.close(); } catch (e) { } netHostDrop(id); }
+}
+function netHostDrop(id) {
+  delete NET.conns[id]; delete NET.pos[id];
+  const i = NET.members.findIndex(x => x.id === id); if (i < 0) return;
+  const mem = NET.members[i]; NET.members.splice(i, 1);
+  toast(mem.name + '님이 방에서 나갔어요');
+  ghostDropId(id); netRoomSync();
+}
+function netRoomSync() {
+  if (NET.role !== 'host') return;
+  hostBroadcast({ t: 'room', code: NET.code, members: NET.members.map(x => ({ id: x.id, name: x.name, look: x.look, lo: x.lo, host: !!x.host })), rank: NET.rank });
+  refreshNetUI(); drawBoardSign();
+}
+function netRankAdd(list) { // 방 순위 (이 방에서 함께 한 사람 매치)
+  if (NET.role !== 'host' || !Array.isArray(list)) return;
+  for (const x of list.slice(0, 6)) {
+    const n = safeName(x && x.name, ''); if (!n) continue;
+    const r = NET.rank[n] || (NET.rank[n] = { p: 0, w: 0, k: 0, d: 0 });
+    r.p++; if (x.win) r.w++; r.k += x.k | 0; r.d += x.d | 0;
+  }
+  netRoomSync();
+}
+
+/* ---------- 다른 사람 (guest): 방 메시지 ---------- */
+function netGuestMsg(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'room') {
+    NET.members = Array.isArray(d.members) ? d.members.map(x => Object.assign({}, x, { look: validLook(x.look), lo: validLoadout(x.lo) })) : [];
+    NET.rank = d.rank || {};
+    for (const id of [...NET.ghosts.keys()]) if (!memberOf(id)) ghostDropId(id);
+    refreshNetUI(); drawBoardSign();
+  }
+  else if (d.t === 'ps') { NET.pos = d.a && typeof d.a === 'object' ? d.a : {}; }
+  else if (d.t === 'rel') netRel(d.from, d.d);
+  else if (d.t === 'gf') ghostShots(d.from, d.a);
+  else if (d.t === 'bye') { netLeave(true); toast('방장이 방을 닫았어요'); }
+  else if (d.t === 'full') { netLeave(true); toast('방이 꽉 찼어요 (8명)'); }
+}
+
+/* ---------- 위치 주고받기 (로비 · 훈련장) ---------- */
+function myPos() {
+  const m = APP.match;
+  const sc = APP.scene === 'lobby' ? 'l' : m && m.kind === 'training' ? 't' : m && m.net ? (m.player ? 'm' : 'w') : 'x';
+  const u = sc === 'l' ? lobbyPlayer : sc === 't' ? m.player : null, p = { s: sc };
+  if (u) {
+    const w = u.slot >= 0 && u.loadout ? u.loadout[u.slot] : null;
+    Object.assign(p, { x: r2(u.x), y: r2(u.y), z: r2(u.z), vx: r2(u.vx), vz: r2(u.vz), f: r2(u.face), pt: r2(u.pitch || 0), g: u.onGround ? 1 : 0, w,
+      sw: r2(u.swingT || 0), tw: r2(u.throwT || 0), rc: r2(u.recoilT || 0), ch: u.charging ? r2(u.chargeT) : 0, sc2: u.spearCh ? r2(u.spearT) : 0, hl: u.healing ? 1 : 0, bk: u.blocking ? 1 : 0, ak: u.armor > 0 ? u.armorKind : '' });
+  }
+  if ((sc === 'm' || sc === 'w') && m.net) p.mm = [m.net.mid, m.net.host ? NET.myId : m.net.hid, m.state === 'victory' || m.done ? 1 : 0];
+  return p;
+}
+function netTick(dt) {
+  if (!inRoom()) return;
+  NET.sendT += dt;
+  if (NET.sendT >= 0.1) { // 1초에 10번
+    NET.sendT = 0;
+    const p = myPos();
+    if (NET.role === 'host') { NET.pos.host = p; hostBroadcast({ t: 'ps', a: NET.pos }); }
+    else netSend({ t: 'p', p });
+  }
+  const sc = APP.scene === 'lobby' ? 'l' : APP.match && APP.match.kind === 'training' ? 't' : '';
+  ghostsStep(dt, sc);
+}
+function liveMatches() { // 방 안에서 지금 하는 사람 매치 목록
+  const out = new Map();
+  for (const id in NET.pos) {
+    const p = NET.pos[id]; if (!p || !Array.isArray(p.mm) || p.s !== 'm') continue;
+    const [mid, hid, end] = p.mm, mem = memberOf(id); if (!mid || !hid) continue;
+    const e = out.get(mid) || { mid, hid, names: [], end: 0 }; if (mem) e.names.push(mem.name); if (end) e.end = 1; out.set(mid, e);
+  }
+  const mine = APP.match && APP.match.net ? APP.match.net.mid : null;
+  return [...out.values()].filter(e => e.mid !== mine && memberOf(e.hid));
+}
+const statusOf = id => { const p = NET.pos[id]; return !p ? '' : p.s === 'l' ? '로비' : p.s === 't' ? '훈련장' : p.s === 'm' ? '경기 중' : p.s === 'w' ? '관전 중' : '다른 곳'; };
+
+/* ---------- 같은 방 사람 그리기 (로비 · 훈련장) ---------- */
+function ghostDrop(g) { if (g.u && g.u.vis && g.scene) g.scene.remove(g.u.vis.root); g.scene = null; }
+function ghostDropId(id) { const g = NET.ghosts.get(id); if (g) { ghostDrop(g); NET.ghosts.delete(id); } }
+function ghostsStep(dt, sc) {
+  const scene = sc === 'l' ? lobbyScene : sc === 't' && APP.match ? APP.match.scene : null;
+  for (const mem of NET.members) {
+    if (mem.id === NET.myId) continue;
+    const p = NET.pos[mem.id];
+    let g = NET.ghosts.get(mem.id);
+    if (!g) { g = { id: mem.id, u: null, scene: null, key: '' }; NET.ghosts.set(mem.id, g); }
+    const show = !!(scene && p && p.s === sc && typeof p.x === 'number');
+    const key = JSON.stringify(mem.look) + '|' + (p && p.ak || '');
+    if (!show) { if (g.u && g.u.vis) g.u.vis.root.visible = false; continue; }
+    if (!g.u || g.scene !== scene || g.key !== key) {
+      ghostDrop(g);
+      const old = g.u;
+      g.u = makeUnit({ name: mem.name, team: 0, look: mem.look, ghost: mem.id, slot: -1, loadout: ['sword'], x: p.x, y: p.y, z: p.z, face: p.f || 0, tagCol: '#ffffff' });
+      if (old) Object.assign(g.u, { x: old.x, y: old.y, z: old.z, face: old.face });
+      applyArmor(g.u, p.ak || 'leather'); if (!p.ak) g.u.armor = 0;
+      g.u.vis = createUnitMesh(g.u); scene.add(g.u.vis.root); g.scene = scene; g.key = key;
+    }
+    const u = g.u; u.name = mem.name;
+    const k = Math.min(1, dt * 12);
+    if (Math.hypot(p.x - u.x, p.z - u.z) > 6) { u.x = p.x; u.z = p.z; u.y = p.y; }
+    u.x += (p.x + (p.vx || 0) * 0.05 - u.x) * k; u.z += (p.z + (p.vz || 0) * 0.05 - u.z) * k; u.y += ((p.y || 0) - u.y) * Math.min(1, dt * 16);
+    u.vx = p.vx || 0; u.vz = p.vz || 0; u.onGround = !!p.g; u.face = p.f || 0; u.pitch = p.pt || 0;
+    if (p.w && WPN[p.w]) { u.loadout = [p.w]; u.slot = 0; } else { u.slot = -1; }
+    if (p !== g.lastP) { // 새 위치를 받을 때만 동작 시간을 맞춤
+      g.lastP = p;
+      if ((p.sw || 0) > u.swingT) u.swingT = p.sw; if ((p.tw || 0) > u.throwT) u.throwT = p.tw; if ((p.rc || 0) > u.recoilT) u.recoilT = p.rc;
+      u.charging = p.ch > 0; u.chargeT = p.ch || 0; u.spearCh = p.sc2 > 0; u.spearT = p.sc2 || 0; u.healing = !!p.hl; u.blocking = !!p.bk;
+    }
+    u.swingT = Math.max(0, u.swingT - dt); u.throwT = Math.max(0, u.throwT - dt); u.recoilT = Math.max(0, u.recoilT - dt); u.stabT = 0;
+    u.nameOnly = true; u.noName = false; u.alive = true; u.hp = u.max;
+    syncUnit(u, dt, sc !== 'l'); // 머리 위 이름은 로비에서만
+  }
+  for (const [id, g] of NET.ghosts) if (!memberOf(id)) { ghostDrop(g); NET.ghosts.delete(id); }
+  const m = APP.match; if (sc === 't' && m && m.gArrows) stepGhostShots(m, dt);
+}
+/* 훈련장: 같은 방 사람이 쏜 화살 · 총알도 보임 (보이기만 하고 피해는 없음) */
+function netTrainShots(m) {
+  if (!inRoom() || m.kind !== 'training') return;
+  const out = [];
+  for (const a of m.arrows) if (!a._ann && a.owner === m.player) { a._ann = 1; if (out.length < 14) out.push([a.mk || 'a', r2(a.x), r2(a.y), r2(a.z), r2(a.vx), r2(a.vy), r2(a.vz), a.grav]); }
+  if (!out.length) return;
+  if (NET.role === 'host') hostBroadcast({ t: 'gf', from: 'host', a: out }); else netSend({ t: 'gf', a: out });
+}
+function ghostShots(from, list) {
+  const m = APP.match, p = NET.pos[from];
+  if (!m || m.kind !== 'training' || !m.scene || !p || p.s !== 't' || !Array.isArray(list)) return;
+  m.gArrows = m.gArrows || [];
+  for (const a of list.slice(0, 14)) {
+    const [mk, x, y, z, vx, vy, vz, grav] = a; if (typeof x !== 'number') continue;
+    const A = { x, y, z, vx, vy, vz, grav: +grav || 0, life: 2.5, stuckT: 0, mesh: meshOfKind(mk, 0) };
+    A.mesh.position.set(x, y, z); m.scene.add(A.mesh); m.gArrows.push(A);
+  }
+}
+function stepGhostShots(m, dt) {
+  for (const a of m.gArrows) {
+    if (a.stuckT > 0) { a.stuckT -= dt; if (a.stuckT <= 0) a.dead = true; continue; }
+    a.vy -= a.grav * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; a.life -= dt;
+    if (a.y <= 0.05) { a.y = 0.05; a.stuckT = 1; }
+    for (const o of m.map.obs) if (pointIn3(a.x, a.y, a.z, o)) { a.stuckT = 1; break; }
+    if (a.life <= 0) a.dead = true;
+    a.mesh.position.set(a.x, a.y, a.z); if (a.stuckT <= 0) { _v.set(a.x + a.vx, a.y + a.vy, a.z + a.vz); a.mesh.lookAt(_v); }
+  }
+  m.gArrows = m.gArrows.filter(a => { if (a.dead) m.scene.remove(a.mesh); return !a.dead; });
+}
+function meshOfKind(mk, team) {
+  return mk === 'e' ? energyMesh() : mk === 'b' ? bulletMesh() : mk === 'x' ? arrowMesh(team, true) : mk === 'r' ? pebbleMesh() : mk === 's' ? starMesh() : mk === 'n' ? snowMesh()
+    : mk === 'd' ? daggerMesh(team) : mk === 'p' ? pelletMesh() : mk === 'm' ? moloMesh(team) : mk === 'g' ? grenadeMesh() : arrowMesh(team, false);
+}
+/* 로비에서 다른 사람을 마우스로 가리키면 이름이 보이고, 클릭하면 대결 신청 */
+const _ndc = new THREE.Vector2();
+function ghostAt(sx, sy) {
+  if (!inRoom() || !NET.ghosts.size) return null;
+  const roots = []; for (const g of NET.ghosts.values()) if (g.u && g.u.vis && g.u.vis.root.visible && g.scene === lobbyScene) roots.push(g.u.vis.root);
+  if (!roots.length) return null;
+  _ndc.set(sx / VW * 2 - 1, -(sy / VH) * 2 + 1);
+  raycaster.setFromCamera(_ndc, camera); raycaster.near = 0; raycaster.far = 45;
+  const hits = raycaster.intersectObjects(roots, true); if (!hits.length) return null;
+  let o = hits[0].object; while (o && !roots.includes(o)) o = o.parent;
+  for (const g of NET.ghosts.values()) if (g.u && g.u.vis && g.u.vis.root === o) return g.id;
+  return null;
+}
+function lobbyAimXY(e) { return APP.locked || fpFree() || APP.touchMode && !e ? [VW / 2, VH / 2] : e ? [e.clientX, e.clientY] : [mouse.x, mouse.y]; }
+function lobbyHover() { if (APP.scene !== 'lobby' || APP.modal) { NET.hover = null; return; } const [x, y] = lobbyAimXY(null); NET.hover = ghostAt(x, y); }
+function lobbyClick(e) {
+  if (APP.scene !== 'lobby' || APP.modal || !inRoom()) return false;
+  const [x, y] = lobbyAimXY(e), id = ghostAt(x, y); if (!id) return false;
+  openDuelPanel([id]); return true;
+}
+
+/* ---------- 대결 신청 · 수락 ---------- */
+const HM = () => S.hm || (S.hm = Object.assign({ fill: false, size: 1, map: 'random', ev: '', diff: 1 }, store.get('hm1', {}) || {})); // 사람 매치 설정 (저장됨)
+function netRel(from, d) {
+  if (!d || typeof d !== 'object' || !memberOf(from)) return;
+  if (d.t === 'inv') netAskOpen(from, d);
+  else if (d.t === 'invX') { if (NET.ask && NET.ask.from === from && NET.ask.iid === d.iid) { netAskClose(false); toast((memberOf(from) || {}).name + '님이 대결 신청을 취소했어요'); } }
+  else if (d.t === 'invOk' || d.t === 'invNo') {
+    const I = NET.inv; if (!I || I.iid !== d.iid || !I.to.includes(from)) return;
+    (d.t === 'invOk' ? I.ok : I.no).add(from);
+    const nm = (memberOf(from) || {}).name || '';
+    if (d.t === 'invNo') toast(nm + (d.why === 'busy' ? '님은 지금 대결할 수 없어요 (경기 중)' : '님이 대결을 거절했어요'));
+    else toast(nm + '님이 수락했어요');
+    if (I.ok.size + I.no.size >= I.to.length) netInvDone();
+  }
+}
+function netInvite(teams, cfg) { // teams: { 아이디: 0(우리 팀) | 1(상대 팀) }
+  if (!inRoom()) { toast('먼저 방을 만들거나 방에 들어가세요'); return; }
+  if (APP.match && APP.match.net) { toast('경기 중에는 신청할 수 없어요'); return; }
+  const to = Object.keys(teams).filter(id => memberOf(id) && id !== NET.myId);
+  if (!to.length) { toast('대결할 사람을 골라 주세요'); return; }
+  const cnt = [1 + to.filter(id => teams[id] === 0).length, to.filter(id => teams[id] === 1).length];
+  if (cnt[0] > 3 || cnt[1] > 3) { toast('한 팀에 사람은 3명까지예요'); return; }
+  if (!cnt[1] && !cfg.fill) { toast('상대 팀에 사람이 없어요 · "빈 자리 AI 봇으로 채우기"를 켜거나 상대 팀을 골라 주세요'); return; }
+  if (NET.inv) { clearTimeout(NET.inv.tm); for (const id of NET.inv.to) relay(id, { t: 'invX', iid: NET.inv.iid }); }
+  const iid = Math.random().toString(36).slice(2, 8);
+  NET.inv = { iid, to, teams, cfg, ok: new Set(), no: new Set(), tm: setTimeout(() => netInvDone(true), 20000) };
+  const names = to.map(id => memberOf(id).name);
+  const desc = `${cfg.fill ? `팀마다 ${Math.max(cfg.size, cnt[0], cnt[1])}명 (빈 자리는 AI 봇)` : `${cnt[0]} vs ${cnt[1]}`} · ${cfg.map === 'random' || !SEASONS[cfg.map] ? '맵 무작위' : SEASONS[cfg.map].name + ' 맵'}${cfg.ev && EVENTS[cfg.ev] ? ' · ' + EVENTS[cfg.ev].name + ' 모드' : ''}`;
+  for (const id of to) relay(id, { t: 'inv', iid, name: S.nick, desc, team: teams[id], mates: names.filter(n => n !== memberOf(id).name) });
+  if (APP.modal && !APP.modalLocked) { APP.onClose = null; closeModal(); }
+  toast(`${names.join(', ')}님에게 대결을 신청했어요 · 20초 안에 수락하면 시작해요`);
+}
+function netInvDone(timeout) {
+  const I = NET.inv; if (!I) return; clearTimeout(I.tm); NET.inv = null;
+  const ok = I.to.filter(id => I.ok.has(id) && memberOf(id));
+  for (const id of I.to) if (!I.ok.has(id) && !I.no.has(id)) relay(id, { t: 'invX', iid: I.iid });
+  if (!ok.length) { toast(timeout ? '아무도 대결을 수락하지 않았어요' : '대결이 열리지 않았어요'); return; }
+  const cnt1 = ok.filter(id => I.teams[id] === 1).length;
+  if (!cnt1 && !I.cfg.fill) { toast('상대 팀 사람이 수락하지 않아서 대결이 열리지 않았어요'); for (const id of ok) relay(id, { t: 'invX', iid: I.iid }); return; }
+  const t = {}; for (const id of ok) t[id] = I.teams[id];
+  netStartMatch(t, I.cfg);
+}
+function netAskOpen(from, d) {
+  const busy = (APP.match && APP.match.net) || (APP.modal && APP.modalLocked) || NET.ask;
+  if (busy) { relay(from, { t: 'invNo', iid: d.iid, why: 'busy' }); return; }
+  const nm = esc(safeName(d.name, '손님')), mates = Array.isArray(d.mates) ? d.mates.map(x => esc(safeName(x, ''))).filter(Boolean) : [];
+  NET.ask = { from, iid: d.iid, tm: setTimeout(() => netAskAnswer(false), 20000), until: performance.now() + 20000 };
+  if (APP.scene === 'match' && APP.match && APP.match.kind === 'training') APP.paused = true;
+  openModal(head('대결 신청이 왔어요', '20초 안에 고르지 않으면 거절돼요.') + `
+    <div class="duelask"><div class="dsw">⚔</div><p><b>${nm}</b>님이 대결을 신청했어요!</p><p class="hint">${esc(String(d.desc || ''))}<br>나는 <b style="color:${d.team === 1 ? '#ff8f86' : '#8fb8ff'}">${d.team === 1 ? nm + '님의 상대 팀' : nm + '님과 같은 팀'}</b>이에요${mates.length ? ' · 함께 신청 받은 사람: ' + mates.join(', ') : ''}</p></div>
+    <div class="row2"><button class="go" id="askOk">수락</button><button id="askNo">거절</button></div>`, { kind: 'ask', onClose: () => netAskAnswer(false) });
+  sfx('start');
+  $('#askOk').addEventListener('click', () => netAskAnswer(true));
+  $('#askNo').addEventListener('click', () => netAskAnswer(false));
+}
+function netAskAnswer(yes) {
+  const A = NET.ask; if (!A) return;
+  relay(A.from, { t: yes ? 'invOk' : 'invNo', iid: A.iid });
+  if (yes) { NET.okFrom = { id: A.from, iid: A.iid, until: performance.now() + 30000 }; toast('수락했어요 · 곧 경기가 시작돼요'); }
+  netAskClose(true);
+}
+function netAskClose(fromAnswer) {
+  const A = NET.ask; if (!A) return; clearTimeout(A.tm); NET.ask = null;
+  if (APP.modal && APP.modalKind === 'ask') { APP.onClose = null; closeModal(); }
+  if (APP.scene === 'match' && APP.match && APP.match.kind === 'training') APP.paused = false;
+}
+
+/* ---------- 경기 (신청한 사람 브라우저가 계산) ---------- */
+function netStartMatch(teams, hm) {
+  const ids = Object.keys(teams);
+  const cnt = [1 + ids.filter(id => teams[id] === 0).length, ids.filter(id => teams[id] === 1).length];
+  const size = hm.fill ? Math.max(hm.size, cnt[0], cnt[1]) : Math.max(cnt[0], cnt[1]);
+  const cfg = { kind: 'battle', mode: 'human', event: hm.ev && EVENTS[hm.ev] ? hm.ev : null, mapChoice: hm.map, size, diff: hm.diff | 0, loadout: copyLo(curLo()) };
+  cfg.season = cfg.mapChoice === 'random' || !SEASONS[cfg.mapChoice] ? pick(SEASON_KEYS) : cfg.mapChoice;
+  const roster = [{ name: S.nick, team: 0, owner: 'me', look: S.look, lo: copyLo(curLo()) }];
+  for (let t = 0; t < 2; t++) {
+    for (const id of ids.filter(i => teams[i] === t)) { const mem = memberOf(id); roster.push({ name: mem.name, team: t, owner: id, look: mem.look, lo: mem.lo }); }
+    const have = roster.filter(r => r.team === t).length;
+    if (hm.fill) for (let k = have; k < size; k++) roster.push({ name: `${t === 0 ? '아군' : '적'} 봇 ${k - have + 1}`, team: t, owner: null });
+  }
+  cfg.roster = roster;
+  if (APP.modal) { APP.onClose = null; closeModal(); }
+  const m = createMatch(cfg);
+  m.net = { host: true, mid: Math.random().toString(36).slice(2, 8), links: {}, watch: {}, q: {}, fx: [], sendT: 0, ids };
+  APP.lastCfg = cfg; setMatch(m); APP.scene = 'match'; APP.paused = false; APP.resultsShown = false;
+  APP.yaw = 0; APP.pitch = -0.05; APP.camDist = 5.6; APP.note = null;
+  updateUI(); requestLock();
+  for (const id of ids) {
+    const c = NET.peer.connect(peerIdOf(id), peerOpts({ mid: m.net.mid, from: NET.myId }));
+    c.on('open', () => { if (APP.match !== m || !m.net) { try { c.close(); } catch (e) { } return; } m.net.links[id] = c; mSend(m, id, netStartMsg(m, id)); });
+    c.on('data', d => { if (m.net && m.net.links[id] === c) netHostMatchMsg(m, id, d); });
+    c.on('close', () => { if (m.net && m.net.links[id] === c) { delete m.net.links[id]; netBotify(m, id); } });
+  }
+  toast('사람 매치 시작! 내 컴퓨터가 경기를 계산해요 · 경기 화면을 켜 두세요');
+}
+function mSend(m, id, msg) { const c = m.net && (m.net.links[id] || m.net.watch[id]); if (c && c.open) try { c.send(msg); } catch (e) { } }
+function netMatchIncoming(c, md) { // 경기 연결이 들어옴: 내가 계산하는 경기를 관전하러 오거나, 내가 수락한 경기가 시작됨
+  const m = APP.match, from = memberIdOf(c.peer);
+  if (md.watch) {
+    c.on('open', () => {
+      const mm = APP.match;
+      if (!mm || !mm.net || !mm.net.host || mm.net.mid !== md.mid) { try { c.send({ t: 'gone' }); } catch (e) { } setTimeout(() => c.close(), 300); return; }
+      mm.net.watch[from] = c; try { c.send(netStartMsg(mm, null)); } catch (e) { }
+    });
+    c.on('close', () => { const mm = APP.match; if (mm && mm.net && mm.net.watch && mm.net.watch[from] === c) delete mm.net.watch[from]; });
+    return;
+  }
+  const ok = NET.okFrom && NET.okFrom.id === from && performance.now() < NET.okFrom.until;
+  if (!ok || (m && m.net)) { c.on('open', () => setTimeout(() => { try { c.close(); } catch (e) { } }, 200)); return; }
+  NET.okFrom = null;
+  if (NET.ml) try { NET.ml.close(); } catch (e) { }
+  NET.ml = c; NET.mlFor = from; NET.watching = false;
+  c.on('data', d => { if (NET.ml === c) netMatchMsg(d); });
+  c.on('close', () => { if (NET.ml !== c) return; NET.ml = null; const mm = APP.match; if (mm && mm.net && mm.net.guest && !mm.done) { mm.net = null; goLobby(); toast('경기 연결이 끊어졌어요'); } });
+}
+async function netWatch(mid, hid) {
+  if (!inRoom() || !memberOf(hid)) return;
+  if (NET.ml) try { NET.ml.close(); } catch (e) { }
+  const c = NET.peer.connect(peerIdOf(hid), peerOpts({ mid, watch: 1, from: NET.myId }));
+  NET.ml = c; NET.mlFor = hid; NET.watching = true;
+  toast('관전하러 가는 중이에요…');
+  c.on('data', d => { if (NET.ml === c) netMatchMsg(d); });
+  c.on('close', () => { if (NET.ml !== c) return; NET.ml = null; const mm = APP.match; if (mm && mm.net && mm.net.guest && !mm.player) { mm.net = null; goLobby(); toast('관전하던 경기가 끝났어요'); } });
+}
+function mUp(msg) { const c = NET.ml; if (c && c.open) try { c.send(msg); } catch (e) { } }
+function netMatchMsg(d) {
+  if (!d || typeof d !== 'object') return;
+  const m = APP.match;
+  if (d.t === 'start') netGuestStart(d);
+  else if (d.t === 's') { if (m && m.net && m.net.guest && m.net.mid === d.mid) netApplySnap(m, d); }
+  else if (d.t === 'abort') { if (m && m.net && m.net.guest && !m.done) { m.net = null; if (APP.modal) { APP.onClose = null; closeModal(); } goLobby(); toast('경기를 계산하던 사람이 경기를 끝냈어요'); } }
+  else if (d.t === 'gone') { toast('그 경기는 이미 끝났어요'); }
+}
+function netHostMatchMsg(m, id, d) {
+  if (!d || typeof d !== 'object' || !m.net) return;
+  const u = m.units.find(x => x.remote === id); if (!u) return;
+  if (d.t === 'lo') {
+    const lo = validLoadout(d.lo); if (EVENTS[u.ev] && EVENTS[u.ev].random) return;
+    if (m.state === 'countdown') { applyLoadout(u, lo); u.ammo = fullAmmo(u.loadout); u.kits = healOf(u).max; u.pendingLo = null; }
+    else u.pendingLo = sameLoadout(lo, { w: u.loadout, a: u.armorKind }) ? null : lo;
+  }
+  else if (d.t === 'in') { d.age = 0; u.netIn = d; if (d.slot != null) u.netSlot = d.slot | 0; if (d.heal) u.netHeal = true; if (d.fire) u.netFire = true; }
+  else if (d.t === 'leave') { netBotify(m, id); try { m.net.links[id].close(); } catch (e) { } delete m.net.links[id]; }
+}
+function netBotify(m, id) { // 나간 사람 자리는 AI 봇이 이어서 함
+  for (const u of m.units) if (u.remote === id) {
+    u.remote = null; u.netIn = null; u.human = false; u.ai = newAI(); u.spd = DIFF[m.cfg.diff] ? DIFF[m.cfg.diff].spd : 1; u.name = u.name.slice(0, 7) + ' (봇)';
+    if (m === APP.match && !m.done) toast(u.name.replace(' (봇)', '') + '님이 경기에서 나갔어요 · AI 봇이 이어서 해요');
+  }
+}
+function netStartMsg(m, id) {
+  return { t: 'start', mid: m.net.mid, hid: NET.myId, cfg: { season: m.map.season, size: m.cfg.size, diff: m.cfg.diff, mode: 'human', event: m.cfg.event || null },
+    units: m.units.map(u => ({ id: u.id, name: u.name, team: u.team, look: u.isPlayer ? S.look : u.look || null, lo: { w: u.loadout.slice(), a: u.armorKind }, max: u.max, spawn: u.spawn,
+      owner: id && u.remote === id ? 'me' : human(u) ? 'p' : null })),
+    snap: netSnap(m, true) };
+}
+function remoteIntent(u, m) { // 다른 사람이 보낸 입력을 경기에 넣음
+  const n = u.netIn || {}, fresh = (n.age || 0) < 0.35;
+  const it = { mx: 0, mz: 0, aim: typeof n.f === 'number' ? n.f : u.face, pitch: typeof n.p === 'number' ? n.p : 0, fire: !!u.netFire || (fresh && !!n.fire), alt: fresh && !!n.alt, slot: u.netSlot != null ? u.netSlot : null, heal: !!u.netHeal, jump: false };
+  u.netSlot = null; u.netHeal = false; u.netFire = false;
+  u.aimPoint = n.aim && typeof n.aim.x === 'number' ? n.aim : null; u.eye = n.eye && typeof n.eye.x === 'number' ? n.eye : null;
+  return it;
+}
+function applyRemotePos(u, m, dt) { // 움직임은 그 사람 화면이 정함 (끊김 없이), 받은 뒤 지난 시간만큼 조금 앞으로
+  const n = u.netIn; if (!n || !u.alive || m.state !== 'fight' || typeof n.x !== 'number') return;
+  n.age = (n.age || 0) + dt;
+  if ((n.tp | 0) !== (u.tp | 0)) return; // 부활로 순간이동한 뒤, 그 사람 화면이 아직 모를 때
+  const e = Math.min(n.age, 0.12);
+  u.x = clamp(n.x + (n.vx || 0) * e, 0, m.map.w); u.z = clamp(n.z + (n.vz || 0) * e, 0, m.map.d); u.y = clamp(n.y || 0, 0, 14);
+  u.vx = n.vx || 0; u.vz = n.vz || 0; u.vy = n.vy || 0; u.onGround = !!n.g;
+}
+function tell(m, u, ev) { if (u && u.remote && m.net && m.net.host) (m.net.q[u.remote] || (m.net.q[u.remote] = [])).push(ev); }
+function note(m, u, txt, once) { // 그 캐릭터를 조종하는 사람 화면에 알림
+  if (!u) return;
+  if (u.isPlayer && m === APP.match) { if (once) toastOnce(txt); else toast(txt); }
+  else tell(m, u, [once ? 'to' : 't', txt]);
+}
+function applyEv(e) {
+  const k = e[0], m = APP.match;
+  if (k === 't') toast(e[1]); else if (k === 'to') toastOnce(e[1]);
+  else if (k === 'hurt') { APP.hurtT = 0.45; if (e[1] > 0) { APP.shakeT = 0.2; APP.shakeA = clamp(e[1] / 50, 0.3, 1); sfx('hurt'); } }
+  else if (k === 'hit') { APP.hitT = 0.28; APP.hitHead = !!e[1]; sfx(e[1] ? 'head' : 'hit'); const t = m && m.units.find(x => x.id === e[2]); if (t) t.hitPop = 0.12; }
+  else if (k === 'kill') { APP.note = { txt: '처치!', sub: e[1], t: 1.8 }; APP.killT = 0.5; sfx('kill'); }
+  else if (k === 'kb') { const p = m && m.net && m.net.guest && m.player; if (p) { p.vx += e[1]; p.vz += e[2]; if (e[3]) { p.vy = e[3]; p.onGround = false; } } }
+  else if (k === 'snd') sfx(e[1]);
+}
+const SNAP_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 'pitch', 'hp', 'max', 'armor', 'armorMax', 'gold', 'slot', 'swingT', 'throwT', 'chargeT', 'spearT', 'healT', 'kits', 'regen', 'hornT', 'flash',
+  'dashT', 'dashA', 'bowCd', 'swordCd', 'daggerCd', 'recoilT', 'stabT', 'reflectT', 'frozenT', 'thawT', 'shieldT', 'skillCd', 'dashCd', 'fireCd', 'calmT', 'burnN', 'snowN', 'tp'];
+const SNAP_FLAGS = ['alive', 'onGround', 'charging', 'spearCh', 'blocking', 'healing', 'revived'];
+const MOVE_KEYS = new Set(['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 'pitch']);
+let ARID = 0, FIREID = 0;
+function netSnap(m, all) {
+  const tx = [];
+  for (const t of m.texts) if (all || !t._s) { t._s = 1; tx.push({ x: r2(t.x), y: r2(t.y), z: r2(t.z), txt: t.txt, col: t.col, t: r2(t.t), big: !!t.big, sub: t.sub || '', vw: t.vw || 0 }); }
+  const fx = all ? [] : m.net.fx; if (!all) m.net.fx = [];
+  const vic = m.state === 'victory' || m.state === 'done';
+  return { t: 's', mid: m.net.mid, st: m.state, mt: r2(m.t), rd: m.round, sc: m.score, tm: r2(m.time), ov: m.over, wn: m.winner, dn: m.done,
+    bn: m.banner, fd: m.feed, tx, fx, stg: vic ? m.stage || null : null, mvp: vic && m.mvp ? m.mvp.id : 0,
+    u: m.units.map(u => ({ id: u.id, f: SNAP_FLAGS.map(k => u[k] ? 1 : 0).join(''), v: SNAP_KEYS.map(k => r2(+u[k] || 0)), ak: u.armorKind, dk: u.dashKind || '', lo: u.loadout, am: u.ammo, st: u.stats, ev: u.ev || null,
+      h: human(u) ? 1 : 0, nm: u.name, cr: vic && u.cerRow ? [u.cerRow, u.cerI] : 0, pl: u.pendingLo || null })),
+    a: m.arrows.map(a => [a.id || (a.id = ++ARID), r2(a.x), r2(a.y), r2(a.z), r2(a.vx), r2(a.vy), r2(a.vz), a.grav, a.stuckT > 0 ? 1 : 0, a.mk || 'a', a.team]),
+    fi: m.fires.map(f => [f.id || (f.id = ++FIREID), r2(f.x), r2(f.y), r2(f.z), r2(f.t)]) };
+}
+function netHostSend(m, dt) {
+  const N = m.net; if (!N || !N.host) return;
+  for (const u of m.units) if (u.remote && (u.kbx || u.kbz || u.kbu)) { tell(m, u, ['kb', r2(u.kbx || 0), r2(u.kbz || 0), r2(u.kbu || 0)]); u.kbx = u.kbz = u.kbu = 0; }
+  if (m.done && !N.reported) { N.reported = true; netReport(m); }
+  N.sendT += dt;
+  if (N.sendT < 0.05) return; // 1초에 20번
+  N.sendT = 0;
+  const base = netSnap(m);
+  for (const id in N.links) { const ev = N.q[id] || []; N.q[id] = []; mSend(m, id, Object.assign({}, base, { ev })); }
+  for (const id in N.watch) mSend(m, id, base);
+}
+function netReport(m) { // 경기 결과를 방 순위에 보냄
+  const list = m.units.filter(u => human(u) && u.kind === 'fighter').map(u => ({ name: u.name.replace(' (봇)', ''), win: m.winner === u.team, k: u.stats.k, d: u.stats.d }));
+  if (NET.role === 'host') netRankAdd(list); else netSend({ t: 'res', list });
+}
+function netLoChanged(m) { if (m && m.net && m.net.guest && m.player) mUp({ t: 'lo', lo: copyLo(curLo()) }); }
+function roundText(m, w, to) {
+  let txt = m.kind === 'battle' ? (w < 0 ? '무승부' : w === myT(m) ? '라운드 승리' : '라운드 패배') : w >= 0 ? TEAM[w].name + ' 팀 라운드 승리' : '무승부';
+  return to ? '시간 종료 · 체력으로 판정 · ' + txt : txt;
+}
+
+/* ---------- 경기를 받아서 그리는 쪽 (수락한 사람 · 관전하는 사람) ---------- */
+function netGuestStart(d) {
+  if (APP.modal) { APP.onClose = null; closeModal(); }
+  const me = d.units.find(x => x.owner === 'me');
+  const kind = me ? 'battle' : 'spectate';
+  const cfg = Object.assign({ mode: 'human', event: null }, d.cfg, { kind, mapChoice: d.cfg.season });
+  const m = { cfg, kind, units: [], arrows: [], fires: [], fx: [], parts: [], texts: [], feed: [], state: 'countdown', t: 5, round: 1, score: [0, 0], time: ROUND_TIME,
+    over: false, winner: -1, banner: null, player: null, clock: 0, done: false, orbit: Math.random() * TAU, fcx: 0, fcz: 0 };
+  m.map = buildMap(SEASONS[cfg.season] ? cfg.season : 'spring');
+  const built = buildScene(m.map); m.scene = built.scene; m.col = built.col; m.fcx = m.map.w / 2; m.fcz = m.map.d / 2;
+  m.weather = makeWeather(m.scene, SEASONS[m.map.season].weather);
+  for (const x of d.units) {
+    const sp = x.spawn || { x: 0, z: 0 }, lo = validLoadout(x.lo);
+    const u = makeUnit({ id: x.id, name: String(x.name || ''), team: x.team ? 1 : 0, isPlayer: x.owner === 'me', human: x.owner === 'p', look: x.look ? validLook(x.look) : null,
+      loadout: lo.w, spawn: sp, max: x.max || 100, hp: x.max || 100, x: sp.x, z: sp.z, ev: cfg.event || null });
+    applyArmor(u, lo.a);
+    u.net = { tx: sp.x, ty: 0, tz: sp.z, age: 0 };
+    if (u.isPlayer) m.player = u;
+    m.units.push(u);
+  }
+  for (const u of m.units) { u.vis = createUnitMesh(u); m.scene.add(u.vis.root); }
+  m.net = { guest: true, mid: d.mid, hid: d.hid || NET.mlFor, arrows: new Map(), fireV: new Map(), sendT: 0, slotHold: 0, fire: false, slot: null, heal: false };
+  APP.lastCfg = cfg; setMatch(m); APP.scene = 'match'; APP.paused = false; APP.resultsShown = false;
+  APP.yaw = me && me.team ? Math.PI : 0; APP.pitch = -0.05; APP.camDist = 5.6; APP.note = null;
+  updateUI(); if (me) requestLock(); else releaseLock();
+  if (d.snap) netApplySnap(m, d.snap);
+  toast(me ? `사람 매치 시작! 나는 ${TEAM[me.team ? 1 : 0].name} 팀이에요 · 화면을 클릭하면 조준해요` : '사람 매치를 관전해요 · Esc를 누르면 로비로 가요');
+}
+function netApplySnap(m, d) {
+  const N = m.net, prevRound = m.round, prevState = m.state, me = myT(m);
+  m.state = d.st; m.t = d.mt; m.round = d.rd; m.score = d.sc; m.time = d.tm; m.over = d.ov; m.winner = d.wn; if (d.dn) m.done = true;
+  m.banner = d.bn ? Object.assign({}, d.bn, d.bn.w != null ? { txt: roundText(m, d.bn.w, d.bn.to) } : {}) : null;
+  m.feed = Array.isArray(d.fd) ? d.fd.map(f => Object.assign({}, f)) : [];
+  if (prevState !== m.state && m === APP.match) { // 소리 (라운드 시작 · 라운드 결과)
+    if (m.state === 'fight' && prevState === 'countdown') sfx('start');
+    if (m.state === 'roundEnd' && !m.over && m.kind === 'battle' && d.bn && d.bn.w != null) sfx(d.bn.w < 0 ? 'draw2' : d.bn.w === me ? 'rwin' : 'rlose');
+  }
+  if (m.state === 'countdown' && (prevRound !== m.round || prevState !== 'countdown')) { // 새 라운드
+    m.pendingLoadout = null;
+    if (m.player && prevRound !== m.round) { APP.yaw = m.player.team ? Math.PI : 0; APP.pitch = -0.05; }
+  }
+  for (const s of d.u || []) {
+    const u = m.units.find(x => x.id === s.id); if (!u) continue;
+    const own = u === m.player, alive = s.f[0] === '1', tpi = SNAP_KEYS.indexOf('tp');
+    const keep = own && m.state === 'fight' && alive && u.alive && (s.v[tpi] | 0) === (u.tp | 0); // 내 움직임은 내 화면이 정함
+    SNAP_KEYS.forEach((k, i) => {
+      const v = s.v[i];
+      if (own) {
+        if (k === 'face' || k === 'pitch') return;
+        if (keep && MOVE_KEYS.has(k)) return;
+        if (k === 'slot' && N.slotHold > 0) return;
+        if (k === 'dashT' && keep && u.dashT > 0 && v > 0) return;
+        u[k] = v; return;
+      }
+      if (k === 'x') u.net.tx = v; else if (k === 'y') u.net.ty = v; else if (k === 'z') u.net.tz = v; else u[k] = v;
+    });
+    SNAP_FLAGS.forEach((k, i) => { if (keep && k === 'onGround') return; u[k] = s.f[i] === '1'; });
+    if (u.armorKind !== s.ak && ARMORS[s.ak]) { u.armorKind = s.ak; u.spdArmor = ARMORS[s.ak].spd; }
+    u.dashKind = s.dk || ''; if (typeof s.nm === 'string') u.name = s.nm;
+    if (Array.isArray(s.lo)) u.loadout = s.lo;
+    u.ammo = s.am || {}; if (s.st) u.stats = s.st; u.ev = s.ev || null; u.human = !!s.h && !own;
+    if (Array.isArray(s.cr)) { u.cerRow = s.cr[0]; u.cerI = s.cr[1]; } else u.cerRow = null;
+    if (own) m.pendingLoadout = s.pl ? validLoadout(s.pl) : null;
+    if (!own) { u.net.age = 0; if (!alive || Math.hypot(u.net.tx - u.x, u.net.tz - u.z) > 5 || m.state === 'victory') { u.x = u.net.tx; u.y = u.net.ty; u.z = u.net.tz; } }
+  }
+  if ((m.state === 'victory' || m.state === 'done') && d.stg && !m.stage) { // 경기 끝 세리머니
+    m.stage = d.stg; m.vt = 0; m.mvp = m.units.find(u => u.id === d.mvp) || null; hideStageWalls(m, d.stg.sx, d.stg.dir);
+    if (m === APP.match) sfx(m.winner < 0 ? 'draw2' : m.winner === me ? 'win' : 'lose');
+  }
+  const seen = new Set();
+  for (const a of d.a || []) {
+    const [id, x, y, z, vx, vy, vz, grav, stuck, mk, team] = a; seen.add(id);
+    let A = N.arrows.get(id);
+    if (!A) { A = { id, mesh: meshOfKind(mk, team ? 1 : 0) }; m.scene.add(A.mesh); N.arrows.set(id, A); }
+    Object.assign(A, { x, y, z, vx, vy, vz, grav, stuckT: stuck ? 1 : 0 });
+  }
+  for (const [id, A] of N.arrows) if (!seen.has(id)) { m.scene.remove(A.mesh); N.arrows.delete(id); }
+  m.arrows = [...N.arrows.values()];
+  const fseen = new Set();
+  for (const f of d.fi || []) {
+    const [id, x, y, z, t] = f; fseen.add(id);
+    let F = N.fireV.get(id);
+    if (!F) { F = Object.assign({ id, x, y, z }, fireVis(m, x, y, z)); N.fireV.set(id, F); }
+    F.t = t;
+  }
+  for (const [id, F] of N.fireV) if (!fseen.has(id)) { removeFire(m, F); N.fireV.delete(id); }
+  m.fires = [...N.fireV.values()];
+  for (const t of d.tx || []) m.texts.push(t);
+  for (const f of d.fx || []) {
+    if (f[0] === 'b') burst(m, f[1], f[2], f[3], f[4], Math.min(20, f[5] | 0));
+    else if (f[0] === 'sw') { const u = m.units.find(x => x.id === f[1]); if (u && MELEE[f[2]]) swingArc(m, u, f[2], !!f[3], +f[4] || 0); }
+    else if (f[0] === 'gx') boomFx(m, f[1], f[2], f[3]);
+    else if (f[0] === 's' && m === APP.match && S.sfx) {
+      const p = m.player;
+      if (p && f[2] === p.id) sfx(f[1], 1);
+      else { const cx = p ? p.x : m.fcx, cz = p ? p.z : m.fcz, dd = Math.hypot(f[3] - cx, f[4] - cz); if (dd < 28) sfx(f[1], 0.55 * (1 - dd / 28), f[1] + '_o'); if (f[1] === 'explode' && p && dd < 10) { APP.shakeT = 0.3; APP.shakeA = 0.8; } }
+    }
+  }
+  for (const e of d.ev || []) applyEv(e);
+}
+function netGuestStep(m, dt) { // 받은 상태 사이를 부드럽게 이어 그리고, 내 캐릭터는 바로 움직임
+  const N = m.net; if (!N) return;
+  m.clock += dt;
+  for (const t of m.texts) { t.t -= dt; t.y += 0.9 * dt; } m.texts = m.texts.filter(t => t.t > 0);
+  for (const f of m.feed) f.t -= dt; m.feed = m.feed.filter(f => f.t > 0);
+  if (m.banner) { m.banner.t -= dt; if (m.banner.t <= 0) m.banner = null; }
+  if (m.state === 'countdown' || m.state === 'roundEnd' || m.state === 'victory') m.t = Math.max(0, m.t - dt); else if (m.state === 'fight') m.time -= dt;
+  if (m.state === 'victory' || m.state === 'done') m.vt = (m.vt || 0) + dt;
+  if (m.state === 'fight' && m.time <= 0 && m.time > -RING.hard) ringDraw(m, dt); else if (m.ring && m.ring.visible) { m.ring.visible = false; m.ringOn = false; }
+  for (const f of m.fires) f.t = Math.max(0, f.t - dt);
+  N.slotHold -= dt;
+  for (const u of m.units) {
+    for (const k of ['swingT', 'throwT', 'recoilT', 'flash', 'stabT', 'reflectT', 'shieldT', 'frozenT', 'thawT', 'hornT']) if (u[k] > 0) u[k] = Math.max(0, u[k] - dt);
+    u.bowCd -= dt; u.swordCd -= dt; u.daggerCd -= dt; if (u.skillCd > 0) u.skillCd -= dt; if (u.dashCd > 0) u.dashCd -= dt; if (u.healing) u.healT += dt;
+    if (u === m.player) continue;
+    const n = u.net; n.age += dt; const ex = Math.min(n.age, 0.2);
+    const tx = n.tx + u.vx * ex, tz = n.tz + u.vz * ex, k = Math.min(1, dt * 14);
+    u.x += (tx - u.x) * k; u.z += (tz - u.z) * k; u.y += (n.ty - u.y) * Math.min(1, dt * 18);
+  }
+  for (const a of m.arrows) if (a.stuckT <= 0) { a.vy -= a.grav * dt; a.x += a.vx * dt; a.y = Math.max(0.05, a.y + a.vy * dt); a.z += a.vz * dt; }
+  const p = m.player;
+  if (p) {
+    const it = playerIntent(p);
+    p.face = it.aim; p.pitch = it.pitch;
+    if (it.slot != null && p.alive) {
+      if (!slotOk(p, it.slot)) toastOnce(armorBlocks(p.armorKind, it.slot) ? ARMORS[p.armorKind].name + `을 입으면 ${it.slot + 1}번 칸을 쓸 수 없어요` : `${it.slot + 1}번 칸은 쓸 수 없어요`);
+      else if (it.slot < p.loadout.length) { p.slot = it.slot; N.slot = it.slot; N.slotHold = 0.5; }
+    }
+    if (it.heal) N.heal = true;
+    if (it.fire) N.fire = true;
+    if (p.alive && m.state === 'fight') {
+      const w = p.loadout[p.slot];
+      let mul = p.spd * (p.armor > 0 ? p.spdArmor || 1 : 1) * (MELEE[w] ? MELEE[w].spd : 1); if (p.hornT > 0) mul *= HEALS.horn.buff; if (p.charging || p.spearCh) mul *= 0.6; if (p.healing) mul *= healOf(p).act ? 0.8 : 0.45;
+      let mx = it.mx, mz = it.mz, jump = !!it.jump;
+      if (p.frozenT > 0) { mx = 0; mz = 0; jump = false; }
+      if (p.thawT > 0) mul *= SNOWBALL.thawSpd;
+      if (p.dashT > 0) { p.dashT -= dt; mx = Math.cos(p.dashA); mz = Math.sin(p.dashA); mul = p.dashKind === 'axe' ? AXE.dashSpd : p.dashKind === 'ddagger' ? DD_DASH.spd : SPEAR_CH.dashSpd; jump = false; }
+      moveUnit(p, m.map, dt, mx, mz, mul, jump);
+      if (!(p.dashT > 0)) for (const o of m.units) { // 다른 캐릭터와 겹치지 않게 (나만 밀려남)
+        if (o === p || !o.alive || Math.abs(o.y - p.y) > 1.8) continue;
+        const dx = p.x - o.x, dz = p.z - o.z, dd = Math.hypot(dx, dz), min = p.r + o.r;
+        if (dd < min && dd > 1e-4) { p.x += dx / dd * (min - dd) * 0.5; p.z += dz / dd * (min - dd) * 0.5; }
+      }
+    }
+    N.sendT += dt;
+    if (N.sendT >= 1 / 30) { // 1초에 30번 보냄
+      N.sendT = 0;
+      const ap = p.aimPoint, ey = APP.fpEye;
+      mUp({ t: 'in', x: r2(p.x), y: r2(p.y), z: r2(p.z), vx: r2(p.vx), vy: r2(p.vy), vz: r2(p.vz), g: p.onGround ? 1 : 0, f: r2(p.face), p: r2(p.pitch), tp: p.tp | 0,
+        fire: N.fire || it.fire, alt: !!it.alt, slot: N.slot, heal: N.heal,
+        aim: ap ? { x: r2(ap.x), y: r2(ap.y), z: r2(ap.z), hit: !!ap.hit } : null, eye: ey ? { x: r2(ey.x), y: r2(ey.y), z: r2(ey.z), fx: r2(ey.fx), fy: r2(ey.fy), fz: r2(ey.fz) } : null });
+      N.fire = false; N.slot = null; N.heal = false;
+    }
+  } else if (m.done && !N.endShown) {
+    N.endShown = true;
+    setTimeout(() => { if (APP.match === m) { goLobby(); toast('경기가 끝났어요 · ' + (m.winner >= 0 ? TEAM[m.winner].name + ' 팀 승리' : '무승부')); } }, 2500);
+  }
+}
+function netLeaveMatch(m) { // 경기에서 나감 (방에는 그대로)
+  const N = m.net; if (!N) return;
+  m.net = null;
+  if (N.host) {
+    if (!m.done) for (const id in N.links) mSend(Object.assign({}, m, { net: N }), id, { t: 'abort' });
+    const cs = Object.values(N.links).concat(Object.values(N.watch));
+    setTimeout(() => { for (const c of cs) try { c.close(); } catch (e) { } }, 500);
+  } else {
+    const c = NET.ml; NET.ml = null;
+    if (c) { if (!m.done && m.player) try { c.send({ t: 'leave' }); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 300); }
+  }
+}
+
+/* ---------- 화면 (방 · 대결 신청 · 관전 · 순위) ---------- */
+function roomSecHtml() {
+  if (!inRoom()) {
+    return `<div class="sec"><h3>방 · 함께 모이는 로비</h3>
+      ${NET.status ? `<p class="netst">${esc(NET.status)}</p>` : `<div class="row2" style="margin-top:0"><button class="go" id="rmCreate">방 만들기</button></div>`}
+      <div class="row2"><input class="inp" id="rmCode" maxlength="8" placeholder="방 코드 (예: K7Q2M)" aria-label="방 코드" autocomplete="off" style="flex:2 1 160px;text-transform:uppercase"><button id="rmJoin">들어가기</button></div>
+      <p class="hint">방을 만들면 초대 링크가 생겨요. 친구가 링크를 열거나 코드를 적으면 같은 로비에 모여요. 다른 집, 다른 와이파이여도 돼요. 로비와 훈련장에서 서로 보이고, 다른 사람을 클릭하면 대결을 신청해요.</p></div>`;
+  }
+  const host = NET.role === 'host';
+  return `<div class="sec"><h3>방 ${esc(NET.code)}${host ? ' · 내가 방장' : ''} · ${NET.members.length}명</h3>
+    <div class="row2" style="margin-top:0"><input class="inp" id="rmLink" value="${esc(inviteLink())}" readonly aria-label="초대 링크" style="flex:2 1 220px"><button class="go" id="rmCopy">링크 복사</button></div>
+    <div class="qrrow"><div class="qrbox" id="rmQr" aria-label="초대 QR 코드"><span class="mst">QR 만드는 중…</span></div><p class="hint" style="margin:0">스마트폰 카메라로 QR 코드를 찍으면 바로 이 방으로 들어와요. 링크를 보내거나, 방 코드 <b style="color:var(--gold)">${esc(NET.code)}</b>를 알려 줘도 돼요. 한 방에 8명까지 모일 수 있어요.${host ? ' 방장이 나가면 방이 닫혀요.' : ''}</p></div>
+    <div class="row2"><button id="rmLeave">${host ? '방 닫기' : '방 나가기'}</button></div></div>`;
+}
+function memberRows(pick) { // pick: 팀 고르기 (대전 게시판) · 아니면 한 명씩 대결 신청 버튼
+  const T = APP.duelTeams || (APP.duelTeams = {});
+  const others = NET.members.filter(x => x.id !== NET.myId);
+  if (!others.length) return '<div class="soonbox">아직 방에 다른 사람이 없어요. 초대 링크를 보내 보세요.</div>';
+  return '<div class="mlist">' + others.map(x => {
+    const st = statusOf(x.id), busy = st === '경기 중';
+    const right = pick ? `<div class="tbtns">${[['', '빼기'], ['0', '우리 팀'], ['1', '상대 팀']].map(([v, n]) => `<button data-pt="${esc(x.id)}" data-v="${v}" class="${String(T[x.id] ?? '') === v ? 'on' : ''}">${n}</button>`).join('')}</div>`
+      : `<button class="go sm" data-duel="${esc(x.id)}" ${busy ? 'disabled' : ''}>대결 신청</button>`;
+    return `<div class="mrow"><b>${esc(x.name || '')}</b>${x.host ? '<span class="tag gold">방장</span>' : ''}<span class="mst">${esc(st)}</span><span style="flex:1"></span>${right}</div>`;
+  }).join('') + '</div>';
+}
+function liveHtml() {
+  const L = liveMatches();
+  if (!L.length) return '<div class="soonbox">지금 방 안에서 하는 사람 매치가 없어요.</div>';
+  return '<div class="mlist">' + L.map(e => `<div class="mrow"><span class="mteam t1">LIVE</span><b>${esc(e.names.join(' · '))}</b><span style="flex:1"></span>${e.end ? '<span class="mst">끝나는 중</span>' : `<button class="go sm" data-watch="${esc(e.mid)}" data-hid="${esc(e.hid)}">관전하기</button>`}</div>`).join('') + '</div>';
+}
+function humanSecHtml() { // 대전 게시판 · 사람 매치
+  const H = HM(), T = APP.duelTeams || (APP.duelTeams = {});
+  for (const id in T) if (!memberOf(id) || id === NET.myId) delete T[id];
+  const seg = (name, items, cur) => `<div class="seg" data-hk="${name}">${items.map(([v, t]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const cnt = [1 + Object.values(T).filter(v => v === 0).length, Object.values(T).filter(v => v === 1).length];
+  const size = H.fill ? Math.max(H.size, cnt[0], cnt[1]) : 0;
+  return roomSecHtml() + (inRoom() ? `
+    <div class="sec"><h3>대결할 사람 · 팀 고르기</h3>${memberRows(true)}
+      <p class="hint">나는 늘 파랑(우리) 팀이에요. 1 vs 1, 2 vs 1, 2 vs 2, 3 vs 3 … 마음대로 짜요. 로비에서 사람을 클릭해도 1 vs 1 신청이 돼요.</p></div>
+    <div class="sec"><h3>빈 자리</h3>${seg('fill', [[0, '사람끼리만'], [1, '빈 자리 AI 봇으로 채우기']], H.fill ? 1 : 0)}
+      ${H.fill ? `<div style="margin-top:8px">${seg('size', [[1, '팀마다 1명'], [2, '팀마다 2명'], [3, '팀마다 3명']], H.size)}</div><div style="margin-top:8px">${seg('diff', DIFF.map((d, i) => [i, '봇 ' + d.name]), H.diff)}</div>` : ''}
+      <p class="hint">지금: <b>${H.fill ? `${size} vs ${size}` : `${cnt[0]} vs ${cnt[1]}`}</b>${H.fill ? ' (모자란 자리는 AI 봇)' : ''}</p></div>
+    <div class="sec"><h3>규칙 · 이벤트 모드</h3><div class="seg" data-hk="ev"><button data-v="" class="${!H.ev ? 'on' : ''}">기본 규칙</button>${Object.keys(EVENTS).map(k => `<button data-v="${k}" class="${H.ev === k ? 'on' : ''}">${EVENTS[k].name}</button>`).join('')}</div>
+      <p class="hint">${H.ev && EVENTS[H.ev] ? EVENTS[H.ev].desc : '평소 규칙이에요. 이벤트를 고르면 방 사람들과 이벤트 모드로 겨뤄요.'}</p></div>
+    <div class="sec"><h3>맵</h3><div class="seg" data-hk="map">${[['random', '무작위']].concat(SEASON_KEYS.map(k => [k, SEASONS[k].name])).map(([v, t]) => `<button data-v="${v}" class="${H.map === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <button class="primary" id="hmGo">대결 신청 보내기</button>
+    <div class="sec"><h3>지금 하는 사람 매치 · 관전</h3>${liveHtml()}</div>` : '');
+}
+function bindHuman(root, reopen) {
+  bindRoom(root);
+  root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { const T = APP.duelTeams; if (b.dataset.v === '') delete T[b.dataset.pt]; else T[b.dataset.pt] = +b.dataset.v; reopen(); }));
+  root.querySelectorAll('[data-hk]').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return; const H = HM(), k = g.dataset.hk, v = b.dataset.v;
+    if (k === 'fill') H.fill = v === '1'; else if (k === 'map' || k === 'ev') H[k] = v; else H[k] = +v;
+    saveSettings(); reopen();
+  }));
+  const go = root.querySelector('#hmGo'); if (go) go.addEventListener('click', () => netInvite(Object.assign({}, APP.duelTeams), Object.assign({}, HM())));
+  bindLive(root);
+}
+function bindLive(root) {
+  root.querySelectorAll('[data-watch]').forEach(b => b.addEventListener('click', () => { if (APP.modal) { APP.onClose = null; closeModal(); } netWatch(b.dataset.watch, b.dataset.hid); }));
+  root.querySelectorAll('[data-duel]').forEach(b => b.addEventListener('click', () => openDuelPanel([b.dataset.duel])));
+}
+function openDuelPanel(ids) { // 로비에서 사람을 클릭했을 때 (1 vs 1 빠른 신청)
+  const id = ids[0], mem = memberOf(id); if (!mem) return;
+  const st = statusOf(id), H = HM();
+  if (st === '경기 중') { const e = liveMatches().find(x => x.names.includes(mem.name)); openModal(head(esc(mem.name), '지금 경기 중이에요.') + `<div class="row2">${e ? `<button class="go" data-watch="${esc(e.mid)}" data-hid="${esc(e.hid)}">이 경기 관전하기</button>` : ''}<button id="dpX">닫기</button></div>`, { kind: 'duel' }); bindLive($('#panel')); $('#dpX').addEventListener('click', closeModal); return; }
+  const seg = (name, items, cur) => `<div class="seg" data-hk="${name}">${items.map(([v, t]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  openModal(head(`${esc(mem.name)}님에게 대결 신청`, `${esc(st)}에 있어요 · 받은 사람이 수락하면 바로 시작해요.`) + `
+    <div class="duelask"><div class="dsw">⚔</div><p><b>${esc(S.nick)}</b> vs <b>${esc(mem.name)}</b></p></div>
+    <div class="sec"><h3>규칙</h3><div class="seg" data-hk="ev"><button data-v="" class="${!H.ev ? 'on' : ''}">기본 규칙</button>${Object.keys(EVENTS).map(k => `<button data-v="${k}" class="${H.ev === k ? 'on' : ''}">${EVENTS[k].name}</button>`).join('')}</div></div>
+    <div class="sec"><h3>맵</h3><div class="seg" data-hk="map">${[['random', '무작위']].concat(SEASON_KEYS.map(k => [k, SEASONS[k].name])).map(([v, t]) => `<button data-v="${v}" class="${H.map === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="sec"><h3>인원</h3>${seg('fill', [[0, '1 vs 1'], [1, '봇과 함께 (팀마다 ' + H.size + '명)']], H.fill ? 1 : 0)}<p class="hint">여러 명과 팀을 짜려면 대전 게시판 → 사람 매치에서 골라요.</p></div>
+    <div class="row2"><button class="go" id="dpGo">대결 신청</button><button id="dpBoard">팀 짜기 (대전 게시판)</button></div>`, { kind: 'duel' });
+  const root = $('#panel');
+  root.querySelectorAll('[data-hk]').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return; const k = g.dataset.hk, v = b.dataset.v;
+    if (k === 'fill') H.fill = v === '1'; else H[k] = v; saveSettings(); openDuelPanel(ids);
+  }));
+  $('#dpGo').addEventListener('click', () => netInvite({ [id]: 1 }, Object.assign({}, H)));
+  $('#dpBoard').addEventListener('click', () => { APP.duelTeams = { [id]: 1 }; S.mode = 'human'; saveSettings(); APP.onClose = null; closeModal(); openMatchPanel(); });
+}
+function openLivePanel() { // 관전 TV: 사람 매치가 있으면 고를 수 있음
+  openModal(head('관전 TV', '방 안에서 사람끼리 하는 경기를 보거나, AI 시범 경기를 봐요.') + `<div class="sec"><h3>사람 매치</h3>${liveHtml()}</div>
+    <div class="row2"><button class="go" id="lvAi">AI 시범 경기 보기</button></div>`, { kind: 'live' });
+  bindLive($('#panel')); $('#lvAi').addEventListener('click', () => { APP.onClose = null; closeModal(); startSpectateAI(); });
+}
+function copyText(t) {
+  const done = () => toast('초대 링크를 복사했어요');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => fallback());
+  else fallback();
+  function fallback() { const i = $('#rmLink'); if (i) { i.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('링크를 길게 눌러 복사해 주세요'); } } }
+}
+function bindRoom(root) {
+  const on = (sel, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener('click', fn); };
+  on('#rmCreate', () => netCreate());
+  on('#rmJoin', () => netJoin(($('#rmCode') || {}).value));
+  on('#rmCopy', () => copyText(inviteLink()));
+  on('#rmLeave', () => netLeave());
+  const ci = root.querySelector('#rmCode'); if (ci) APP.onEnter = () => netJoin(ci.value);
+  const qb = root.querySelector('#rmQr'); if (qb) drawQR(qb, inviteLink());
+}
+function loadQR() { // QR 코드 만드는 도구 (처음 한 번만 불러옴)
+  return new Promise((res, rej) => {
+    if (window.qrcode) return res();
+    const srcs = ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
+    const next = i => { if (i >= srcs.length) return rej(); const s = document.createElement('script'); s.src = srcs[i]; s.onload = () => window.qrcode ? res() : next(i + 1); s.onerror = () => next(i + 1); document.head.appendChild(s); };
+    next(0);
+  });
+}
+async function drawQR(el, url) {
+  try { await loadQR(); } catch (e) { el.innerHTML = '<span class="mst">QR 코드를 못 만들었어요 · 링크를 보내 주세요</span>'; return; }
+  try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); el.title = url; }
+  catch (e) { el.innerHTML = '<span class="mst">QR 코드를 못 만들었어요</span>'; }
+}
+function roomRankHtml() {
+  if (!inRoom()) return '<div class="soonbox">친구 칸이나 대전 게시판 → 사람 매치에서 방을 만들고 함께 겨루면, 그 방 사람들의 순위를 모아 보여 줘요.</div>';
+  const rows = Object.entries(NET.rank || {}).sort((a, b) => b[1].w - a[1].w || b[1].k - a[1].k || a[1].d - b[1].d);
+  if (!rows.length) return `<div class="soonbox">방 ${esc(NET.code)} · 아직 끝난 사람 매치가 없어요. 경기를 마치면 순위가 생겨요.</div>`;
+  return `<div class="tbl"><table><thead><tr><th class="l">순위</th><th class="l">이름</th><th>승리</th><th>경기</th><th>처치</th><th>쓰러짐</th></tr></thead><tbody>${rows.map(([n, r], i) => `<tr><td class="l">${i + 1}</td><td class="l">${esc(n)}${n === S.nick ? ' (나)' : ''}</td><td>${r.w}</td><td>${r.p}</td><td>${r.k}</td><td>${r.d}</td></tr>`).join('')}</tbody></table></div><p class="hint">방 ${esc(NET.code)}에서 함께 한 사람 매치 기록이에요. 방이 닫히면 사라져요.</p>`;
+}
+function updateDock() {
+  const tag = $('#roomTag'); if (!tag) return;
+  tag.textContent = inRoom() ? '방 ' + NET.code : NET.role ? '연결 중' : '초대';
+  const others = NET.members.filter(x => x.id !== NET.myId);
+  document.querySelectorAll('#friendDock .fslot[data-inv]').forEach((s, i) => {
+    const o = others[i]; s.textContent = o ? String(o.name || '').slice(0, 3) : '+'; s.title = o ? o.name + ' · ' + statusOf(o.id) : '친구 초대'; s.classList.toggle('in', !!o);
+  });
+  const more = $('#dockMore'); if (more) more.textContent = others.length > 2 ? `+${others.length - 2}명 더` : '';
+}
+function refreshNetUI() {
+  updateDock();
+  if (!APP.modal) return;
+  const kind = APP.modalKind;
+  if (!((kind === 'match' && S.mode === 'human') || kind === 'friend' || kind === 'live')) return;
+  const inp = $('#rmCode'), v = inp ? inp.value : '', foc = !!inp && document.activeElement === inp, sc = $('#panel').scrollTop;
+  APP.onClose = null;
+  if (kind === 'match') openMatchPanel(); else if (kind === 'live') openLivePanel(); else openFriendPanel();
+  $('#panel').scrollTop = sc;
+  const ni = $('#rmCode'); if (ni) { ni.value = v; if (foc) ni.focus(); }
+}
+setInterval(() => { if (inRoom()) { updateDock(); if (APP.modal && ['friend', 'live'].includes(APP.modalKind) || (APP.modal && APP.modalKind === 'match' && S.mode === 'human')) { const s = JSON.stringify(liveMatches()) + NET.members.map(x => statusOf(x.id)).join(); if (s !== APP._liveKey) { APP._liveKey = s; refreshNetUI(); } } } }, 1000);
+addEventListener('beforeunload', () => { if (NET.role === 'guest') netSend({ t: 'quit' }); else if (NET.role === 'host') hostBroadcast({ t: 'bye' }); });
+
+function openSoonPanel(title, text) { openModal(head(title, '') + `<div class="soonbox">${text}</div>`); }
 function openNickPanel() {
   openModal(head('이름 바꾸기', '경기 화면과 리더보드에 보이는 이름이에요.') +
     `<input class="inp" id="nickIn" maxlength="10" value="${esc(S.nick)}" aria-label="이름"><div class="row2"><button class="go" id="nickSave">저장</button></div>`, { onEnter: saveNick });
@@ -4841,6 +5705,7 @@ function gateGo() {
   if (bad) { $('#nickErr').textContent = bad; $('#nickIn').focus(); return; }
   setNick(v); APP.modalLocked = false; closeModal();
   // v18: 추천 덱 고르기 없이 기본 무기(철검 · 활 · 던지는 단검 · 구급상자 + 가죽 갑옷)로 바로 튜토리얼
+  if (NET.role) { toast(v + '님, 반가워요! 초대받은 방의 로비로 가요 · 튜토리얼은 훈련장에서 할 수 있어요'); return; } // v31: 초대 링크 · QR로 들어오면 바로 함께 쓰는 로비로
   startTutorial(validLoadout(copyLo({ w: DEFAULT_LO.slice(), a: 'leather' }))); toast(v + '님, 반가워요! 기본 무기로 튜토리얼을 시작해요');
 }
 /* v10: 캐릭터 꾸미기 */
@@ -4947,10 +5812,10 @@ function openStation(id) {
 }
 function openPause() {
   APP.paused = true; mouse.down = false;
-  const m = APP.match, isT = m.kind === 'training';
-  openModal(head(isT ? '훈련장 메뉴' : '일시정지', isT ? '' : '경기를 멈췄어요. 나가면 이 경기는 기록되지 않아요.') +
+  const m = APP.match, isT = m.kind === 'training', on = !!m.net;
+  openModal(head(isT ? '훈련장 메뉴' : on ? '메뉴' : '일시정지', isT ? '' : on ? '사람 매치는 멈추지 않아요 · 메뉴를 보는 동안에도 경기는 계속돼요.' : '경기를 멈췄어요. 나가면 이 경기는 기록되지 않아요.') +
     `<div class="row2"><button class="go" id="resume">계속하기</button><button id="pLoad">로드아웃 바꾸기 (${esc(kl('loadout'))})</button><button id="pSet">설정 (${esc(kl('settings'))})</button><button id="pPatch">패치노트 (${esc(kl('patch'))})</button></div>
-     <div class="row2" style="margin-top:8px">${!isT ? '<button id="restart">처음부터 다시</button>' : '<button id="reTut">튜토리얼 다시 하기</button>'}<button id="toLobby">로비로 나가기</button></div>
+     <div class="row2" style="margin-top:8px">${on ? '' : !isT ? '<button id="restart">처음부터 다시</button>' : '<button id="reTut">튜토리얼 다시 하기</button>'}<button id="toLobby">${on ? '경기에서 나가기 (로비로)' : '로비로 나가기'}</button></div>
      <p class="hint">계속하기를 누른 뒤 화면을 한 번 클릭하면 다시 조준할 수 있어요.</p>`,
     { onClose: () => { APP.paused = false; } });
   $('#resume').addEventListener('click', () => { closeModal(); requestLock(); });
@@ -5102,12 +5967,17 @@ function startTraining(tutLo, isTut) {
   APP.yaw = 0; APP.pitch = -0.05; APP.camDist = 5.6; updateUI(); requestLock();
   toast(isTut ? '튜토리얼이에요. 화면 위 안내를 따라 해 보세요' : '훈련장이에요. 1~4로 무기를 바꾸고, M으로 로드아웃을 바꿔 보세요');
 }
-function startSpectate() {
+function startSpectate() { // v31: 방 안에 사람 매치가 있으면 고르기
+  if (inRoom() && liveMatches().length) { openLivePanel(); return; }
+  startSpectateAI();
+}
+function startSpectateAI() {
   if (APP.modal) { APP.onClose = null; closeModal(); }
   if (!APP.tv) APP.tv = newSpectateMatch();
   setMatch(APP.tv); APP.scene = 'match'; APP.paused = false; releaseLock(); updateUI();
 }
 function goLobby() {
+  if (APP.match && APP.match.net) netLeaveMatch(APP.match); // v31
   if (APP.match && APP.match !== APP.tv) disposeMatch(APP.match);
   APP.match = null; APP.scene = 'lobby'; APP.paused = false; mouse.down = false; touch.fire = false;
   APP.yaw = lobbyPlayer.face; APP.pitch = -0.12; APP.camDist = 5.6; drawBoardSign(); updateUI();
@@ -5124,7 +5994,7 @@ function updateUI() {
   if (!lobby && m) {
     const sz = m.cfg.size;
     $('#matchLabel').textContent = m.kind === 'training' ? '훈련장' : m.kind === 'spectate' ? `관전 TV · ${SEASONS[m.map.season].name} ${SEASONS[m.map.season].sub} · ${sz} vs ${sz}`
-      : `${modeName(m.cfg)} · ${sz} vs ${sz} · ${DIFF[m.cfg.diff].name} · ${SEASONS[m.map.season].name}`;
+      : m.cfg.mode === 'human' ? `${modeName(m.cfg)} · ${teamSizes(m)} · ${SEASONS[m.map.season].name}` : `${modeName(m.cfg)} · ${sz} vs ${sz} · ${DIFF[m.cfg.diff].name} · ${SEASONS[m.map.season].name}`;
     $('#bPause').textContent = m.kind === 'spectate' ? '로비로' : '메뉴';
     $('#bLoad').hidden = $('#bView2').hidden = $('#bSet2').hidden = m.kind === 'spectate';
     $('#bView2').textContent = '시점: ' + (S.view === 1 ? '1인칭' : '3인칭') + (S.showKeys ? ` (${kl('view')})` : '');
@@ -5135,28 +6005,33 @@ function updateUI() {
   $('#tFire').hidden = $('#tSwap').hidden = $('#tHeal').hidden = lobby;
   $('#tLobbyCol').hidden = !lobby;
 }
+function teamSizes(m) { const c = [0, 1].map(t => m.units.filter(u => u.team === t && u.kind === 'fighter').length); return `${c[0]} vs ${c[1]}`; }
 function recordMatch(m) {
   const r = S.records, p = m.player; if (!p) return;
-  const result = m.winner === 0 ? 'win' : m.winner === 1 ? 'lose' : 'draw';
+  const result = m.winner < 0 ? 'draw' : m.winner === p.team ? 'win' : 'lose';
   r.played++; r[result]++; r.kills += p.stats.k; r.deaths += p.stats.d; r.dmg += p.stats.dmg; r.heal += p.stats.heal;
   const key = m.cfg.diff + '-' + m.cfg.size; const t = r.table[key] || (r.table[key] = { p: 0, w: 0 }); t.p++; if (result === 'win') t.w++;
   const d = new Date(), when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  r.history.unshift({ when, size: m.cfg.size, season: m.map.season, diff: m.cfg.diff, random: m.cfg.mode === 'random', event: m.cfg.event || null, result, score: `${m.score[0]}:${m.score[1]}`, k: p.stats.k, d: p.stats.d });
+  r.history.unshift({ when, size: m.cfg.size, season: m.map.season, diff: m.cfg.diff, random: m.cfg.mode === 'random', human: m.cfg.mode === 'human', event: m.cfg.event || null, result, score: `${m.score[0]}:${m.score[1]}`, k: p.stats.k, d: p.stats.d });
   if (r.history.length > 10) r.history.length = 10;
   store.set('records', r);
 }
 function showResults(m) {
   recordMatch(m);
-  const w = m.winner, title = w === 0 ? '승리!' : w === 1 ? '패배' : '무승부', cls = w === 0 ? 'w' : w === 1 ? 'l' : 'd';
+  const w0 = m.winner, w = w0 < 0 ? -1 : w0 === myT(m) ? 0 : 1, title = w === 0 ? '승리!' : w === 1 ? '패배' : '무승부', cls = w === 0 ? 'w' : w === 1 ? 'l' : 'd'; // v31: 우리 팀 기준
   const kda = s => ((s.k + (s.a || 0)) / Math.max(1, s.d)).toFixed(1), ps = m.player.stats; // v25: 어시스트 · KDA · MVP
   const rows = m.units.filter(u => u.kind === 'fighter').sort((a, b) => a.team - b.team || b.stats.k - a.stats.k).map(u => `<tr class="${u.isPlayer ? 'me' : ''}"><td class="l t${u.team}">${esc(u.name)}${u.isPlayer ? ' (나)' : ''}${m.mvp === u ? ' <span class="mvp">MVP</span>' : ''}</td><td>${u.stats.k}</td><td>${u.stats.d}</td><td>${u.stats.a || 0}</td><td>${kda(u.stats)}</td><td>${u.stats.dmg}</td><td>${u.stats.heal}</td></tr>`).join('');
   openModal(`<div class="resHero ${cls}"><b>${w === 0 ? 'VICTORY' : w === 1 ? 'DEFEAT' : 'DRAW'}</b><span>${title}</span></div>
     <div class="resKda">${[['처치', ps.k], ['쓰러짐', ps.d], ['어시스트', ps.a || 0], ['KDA', kda(ps)], ['준 피해', ps.dmg]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
-    ${m.mvp ? `<p class="resMvp">★ MVP · ${esc(m.mvp.name)}${m.mvp.isPlayer ? ' (나)' : ''} · ${m.mvp.stats.k}/${m.mvp.stats.d}/${m.mvp.stats.a || 0}</p>` : ''}<p class="sub">${modeName(m.cfg)} · ${m.cfg.size} vs ${m.cfg.size} · ${DIFF[m.cfg.diff].name} · ${SEASONS[m.map.season].name} ${SEASONS[m.map.season].sub} · 라운드 ${m.score[0]} : ${m.score[1]}</p>
+    ${m.mvp ? `<p class="resMvp">★ MVP · ${esc(m.mvp.name)}${m.mvp.isPlayer ? ' (나)' : ''} · ${m.mvp.stats.k}/${m.mvp.stats.d}/${m.mvp.stats.a || 0}</p>` : ''}<p class="sub">${modeName(m.cfg)} · ${m.cfg.mode === 'human' ? teamSizes(m) : `${m.cfg.size} vs ${m.cfg.size} · ${DIFF[m.cfg.diff].name}`} · ${SEASONS[m.map.season].name} ${SEASONS[m.map.season].sub} · 라운드 ${m.score[0]} : ${m.score[1]}</p>
     <div class="sec"><div class="tbl"><table><thead><tr><th class="l">이름</th><th>처치</th><th>쓰러짐</th><th>어시스트</th><th>KDA</th><th>준 피해</th><th>회복</th></tr></thead><tbody>${rows}</tbody></table></div></div>
-    <div class="row2"><button class="go" id="again">다시 하기</button><button id="toLobby2">로비로</button></div>`, { onClose: goLobby });
+    <div class="row2">${m.cfg.mode === 'human' ? (m.net && m.net.host && inRoom() ? '<button class="go" id="again">같은 사람들에게 다시 대결 신청</button>' : '') : '<button class="go" id="again">다시 하기</button>'}<button id="toLobby2">로비로</button></div>`, { onClose: goLobby });
   APP.modalLocked = true;
-  $('#again').addEventListener('click', () => { APP.onClose = null; closeModal(); startBattle(APP.lastCfg); });
+  const ag = $('#again'); if (ag) ag.addEventListener('click', () => {
+    if (m.cfg.mode !== 'human') { APP.onClose = null; closeModal(); startBattle(APP.lastCfg); return; }
+    const teams = {}; for (const u of m.units) if (u.remote && memberOf(u.remote)) teams[u.remote] = u.team; const H = HM();
+    APP.onClose = null; closeModal(); goLobby(); netInvite(teams, Object.assign({}, H, { ev: m.cfg.event || '', map: m.cfg.mapChoice || 'random', fill: m.units.some(u => u.ai && !u.name.includes('(봇)')), size: m.cfg.size }));
+  });
   $('#toLobby2').addEventListener('click', () => closeModal());
 }
 $('#bMatch').addEventListener('click', openMatchPanel);
@@ -5208,9 +6083,10 @@ function frame(now) {
     const hideCur = fpFree() && !APP.locked; // 1인칭: 게임 화면 위에서는 마우스 포인터를 숨김
     if (hideCur !== APP._curHidden) { APP._curHidden = hideCur; glc.style.cursor = hideCur ? 'none' : ''; }
     const spectating = APP.scene === 'match' && APP.match && APP.match.kind === 'spectate';
-    if (APP.scene === 'lobby' || spectating) stepTV(dt);
+    if (APP.scene === 'lobby' || (spectating && !APP.match.net)) stepTV(dt);
+    netTick(dt); // v31: 방 사람 위치 주고받기 · 로비 · 훈련장에 그리기
     if (APP.scene === 'lobby') {
-      updateLobby(dt);
+      updateLobby(dt); lobbyHover();
       lobbyPlayer.nameOnly = true; lobbyPlayer.name = S.nick; syncUnit(lobbyPlayer, dt, S.view === 1 || !APP.named);
       lobbyPlayer.vis.root.visible = S.view === 3;
       updateCamera(lobbyPlayer, lobbyCol, null, S.view === 1, dt);
@@ -5223,10 +6099,11 @@ function frame(now) {
       drawLobbyHUD(hctx);
     } else {
       const m = APP.match;
-      if (!spectating && !APP.paused) stepMatch(m, dt);
+      if (m.net && m.net.guest) netGuestStep(m, dt); // v31: 다른 사람이 계산하는 경기
+      else if (!spectating && (!APP.paused || m.net)) { stepMatch(m, dt); if (m.net) netHostSend(m, dt); else netTrainShots(m); } // 사람 매치는 메뉴를 열어도 멈추지 않음
       if (m.kind === 'battle' && m.done && !APP.resultsShown) { APP.resultsShown = true; releaseLock(); showResults(m); }
-      if (spectating) { spectateCamera(m, dt); syncMatch(m, dt, camera.position); }
-      else if (m.state === 'victory' || (m.state === 'done' && m.stage)) { victoryCamera(m); syncMatch(m, dt, camera.position); m.player.vis.root.visible = true; victoryPose(m); APP.vmOn = false; } // v25
+      if (spectating) { spectateCamera(m, dt); syncMatch(m, dt, camera.position); if (m.state === 'victory' || m.state === 'done') victoryPose(m); }
+      else if ((m.state === 'victory' || (m.state === 'done' && m.stage)) && m.stage) { victoryCamera(m); syncMatch(m, dt, camera.position); m.player.vis.root.visible = true; victoryPose(m); APP.vmOn = false; } // v25
       else {
         let f = m.player; if (!f.alive) f = m.units.find(u => u.alive && u.team === f.team) || f;
         const fp = S.view === 1 && f === m.player && f.alive;
@@ -5248,8 +6125,13 @@ function drawLobbyHUD(c) {
   c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, VW, VH);
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (S.view === 1) circle(c, VW / 2, VH / 2, 2.5, 'rgba(255,255,255,.9)', 'rgba(15,20,30,.6)', 1.5);
-  if (!S.showKeys && (APP.locked || fpFree()) && !APP.near) return;
+  if (!S.showKeys && (APP.locked || fpFree()) && !APP.near && !NET.hover) return;
   const by = VH - SAFE.b - (APP.touchMode ? 175 : 40);
+  if (NET.hover && memberOf(NET.hover)) { // v31: 가리킨 사람
+    const mem = memberOf(NET.hover), t0 = `${mem.name} · ${statusOf(mem.id) === '경기 중' ? '경기 중 · 클릭하면 관전' : '클릭하면 대결 신청'}`;
+    c.font = `700 15px ${FONT_B}`; const w0 = c.measureText(t0).width + 34, y0 = VH / 2 + 46;
+    c.fillStyle = 'rgba(226,72,60,.92)'; rr(c, VW / 2 - w0 / 2, y0 - 18, w0, 36, 18); c.fill(); c.fillStyle = '#ffffff'; c.fillText(t0, VW / 2, y0 + 0.5);
+  }
   if (APP.near) {
     const txt = APP.touchMode ? `${APP.near.name} · 열기 버튼을 누르세요` : `${kl('use')} 또는 Enter · ${APP.near.name} 열기`;
     c.font = `700 15px ${FONT_B}`; const w = c.measureText(txt).width + 34;
@@ -5271,6 +6153,7 @@ function start() {
   if (started) return; started = true;
   resize(); buildLobby(); APP.yaw = -Math.PI / 2; updateUI();
   openNameGate(); // v11: 이름 먼저
+  netAutoJoin(); // v31: 초대 링크 (?room=코드)로 들어오면 그 방으로
   requestAnimationFrame(frame);
 }
 resize();
